@@ -67,7 +67,7 @@ test('buildReportHtml renders common header and quality summary fields', () => {
   assert.ok(!html.includes('report-knee-chart'), '前額面レポートにkneeチャートが含まれてはならない');
 });
 
-test('buildReportHtml renders 未計算 for unavailable metrics', () => {
+test('buildReportHtml renders 未計測 for unavailable metrics', () => {
   const html = buildReportHtml({
     patientId: 'PT-0002',
     sessionId: 'session-PT-0002-1',
@@ -113,8 +113,7 @@ test('buildReportHtml renders 未計算 for unavailable metrics', () => {
     }
   });
 
-  assert.ok(html.includes('未計算'));
-  assert.ok(html.includes('⚪ 未計算'));
+  assert.ok(html.includes('未計測'));
   // 矢状面では関節角度詳細テーブルを表示する
   assert.ok(html.includes('関節角度詳細'), '矢状面レポートに関節角度詳細テーブルが含まれる必要がある');
   // 矢状面では関節角度グラフセクション（棒グラフcanvas）を表示する
@@ -134,11 +133,14 @@ test('buildPdfImageLayout creates multipage placements for tall canvases', () =>
   assert.equal(layout.imgWidth, 190);
   assert.equal(layout.imgHeight, 570);
   assert.equal(layout.printableHeight, 277);
-  assert.deepEqual(layout.pages, [
-    { x: 10, y: 10, width: 190, height: 570 },
-    { x: 10, y: -267, width: 190, height: 570 },
-    { x: 10, y: -544, width: 190, height: 570 }
+  assert.deepEqual(layout.pages.map(({ sourceY, sourceHeight }) => [sourceY, sourceHeight]), [
+    [0, 1457], [1457, 1457], [2914, 86]
   ]);
+  for (const page of layout.pages) {
+    assert.equal(page.y, 10);
+    assert.ok(page.height <= 277);
+    assert.equal(page.height, page.sourceHeight * 0.19);
+  }
 });
 
 test('buildPdfImageLayout rejects invalid canvas and page sizes', () => {
@@ -159,29 +161,34 @@ test('buildPdfImageLayout rejects invalid canvas and page sizes', () => {
   }), /margins leave no printable area/);
 });
 
-test('applyPdfImageLayout adds pages after the first image placement', () => {
+test('applyPdfImageLayout rasterizes non-overlapping crops into each printable page', () => {
   const calls = [];
+  const canvas = { width: 1000, height: 2000 };
+  const pageCanvas = {
+    getContext() {
+      return { drawImage: (...args) => calls.push(['drawImage', ...args]) };
+    },
+    toDataURL() { return `data:image/png;height=${this.height}`; }
+  };
+  const layout = buildPdfImageLayout({
+    canvasWidth: canvas.width, canvasHeight: canvas.height, pageWidth: 210, pageHeight: 297
+  });
+
   applyPdfImageLayout({
     pdf: {
-      addPage() {
-        calls.push(['addPage']);
-      },
-      addImage(...args) {
-        calls.push(['addImage', ...args]);
-      }
+      addPage() { calls.push(['addPage']); },
+      addImage(...args) { calls.push(['addImage', ...args]); }
     },
-    imgData: 'data:image/png;base64,abc',
-    layout: {
-      pages: [
-        { x: 10, y: 10, width: 190, height: 570 },
-        { x: 10, y: -267, width: 190, height: 570 }
-      ]
-    }
+    canvas,
+    layout,
+    createPageCanvas: () => pageCanvas
   });
 
   assert.deepEqual(calls, [
-    ['addImage', 'data:image/png;base64,abc', 'PNG', 10, 10, 190, 570],
+    ['drawImage', canvas, 0, 0, 1000, 1457, 0, 0, 1000, 1457],
+    ['addImage', 'data:image/png;height=1457', 'PNG', 10, 10, 190, 1457 * 0.19],
+    ['drawImage', canvas, 0, 1457, 1000, 543, 0, 0, 1000, 543],
     ['addPage'],
-    ['addImage', 'data:image/png;base64,abc', 'PNG', 10, -267, 190, 570]
+    ['addImage', 'data:image/png;height=543', 'PNG', 10, 10, 190, 543 * 0.19]
   ]);
 });

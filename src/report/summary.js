@@ -1,251 +1,127 @@
 import { APP_VERSION_LABEL, buildSessionId } from '../config/app.js';
-import { REPORT_COMMENT_RULES, REPORT_THRESHOLDS } from '../config/report.js';
+import { REPORT_THRESHOLDS } from '../config/report.js';
 
-function countMetricValues(data, key, { excludeZero = false } = {}) {
-  return data
-    .map((item) => item[key])
-    .filter((value) => typeof value === 'number' && Number.isFinite(value) && (!excludeZero || value > 0))
-    .length;
+const METRICS = [
+  'speed', 'cadence', 'symmetry', 'trunk', 'pelvis',
+  'leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle'
+];
+
+function metricStats(data, key, { excludeZero = false } = {}) {
+  let count = 0;
+  let sum = 0;
+  for (const row of data) {
+    const value = row?.[key];
+    if (!Number.isFinite(value) || (excludeZero && value === 0)) continue;
+    count++;
+    sum += value;
+  }
+  return { count, mean: count ? sum / count : null };
 }
 
-export function averageMetric(data, key, { excludeZero = false } = {}) {
-  const values = data
-    .map((item) => item[key])
-    .filter((value) => typeof value === 'number' && Number.isFinite(value) && (!excludeZero || value > 0));
-
-  const fallbackValues = values.length > 0
-    ? values
-    : data
-        .map((item) => item[key])
-        .filter((value) => typeof value === 'number' && Number.isFinite(value));
-
-  if (fallbackValues.length === 0) return 0;
-  return fallbackValues.reduce((sum, value) => sum + value, 0) / fallbackValues.length;
+export function averageMetric(data, key, options) {
+  return metricStats(data, key, options).mean;
 }
 
+// Kept for consumers that supply their own comparison ranges.
 export function evaluateMetricStatus(value, { normalMin, normalMax }) {
-  if (value >= normalMin && value <= normalMax) {
-    return { tone: 'good', label: '🟢 正常' };
-  }
-  if (value < normalMin - 10 || value > normalMax + 10) {
-    return { tone: 'alert', label: '🔴 要注意' };
-  }
-  return { tone: 'warn', label: '🟡 やや逸脱' };
+  if (!Number.isFinite(value)) return { tone: 'neutral', label: '未計測' };
+  return value >= normalMin && value <= normalMax
+    ? { tone: 'neutral', label: '参考範囲内' }
+    : { tone: 'neutral', label: '参考範囲外' };
 }
 
-export function evaluateDifferenceStatus(diff, threshold = 10) {
-  if (diff <= threshold) {
-    return { tone: 'good', label: '🟢 良好' };
-  }
-  if (diff <= threshold * 2) {
-    return { tone: 'warn', label: '🟡 やや差あり' };
-  }
-  return { tone: 'alert', label: '🔴 左右差大' };
+export function evaluateDifferenceStatus(diff) {
+  return Number.isFinite(diff)
+    ? { tone: 'neutral', label: diff.toFixed(1) + '°' }
+    : { tone: 'neutral', label: '未計測' };
 }
 
-function formatRuleComment({ message }) {
-  return message;
+function pairedDifference(data, left, right) {
+  let pairs = 0;
+  let sum = 0;
+  for (const row of data) {
+    if (!Number.isFinite(row?.[left]) || !Number.isFinite(row?.[right])) continue;
+    sum += row[left] - row[right];
+    pairs++;
+  }
+  return pairs ? Math.abs(sum / pairs) : null;
 }
 
-function addRuleComment(comments, rule) {
-  comments.push(formatRuleComment(rule));
-}
-
-function buildComments(summary) {
-  const comments = [];
-  const thresholds = REPORT_THRESHOLDS[summary.reportPlane];
-  const commentRules = REPORT_COMMENT_RULES[summary.reportPlane];
-
-  if (summary.reportPlane === 'frontal') {
-    // 速度コメントは計測値がある場合のみ（未計測=avgSpeed=0 では出さない）
-    if (summary.metricAvailability.speed) {
-      if (summary.avgSpeed < thresholds.speed.slowBelow) {
-        addRuleComment(comments, commentRules.speedSlow);
-      } else if (summary.avgSpeed > thresholds.speed.strongAbove) {
-        addRuleComment(comments, commentRules.speedStrong);
-      }
-    }
-
-    // 対称性コメントは歩行イベント検出時のみ（未検出時は信頼できないため除外）
-    if (summary.metricAvailability.symmetry) {
-      if (summary.avgSymmetry < thresholds.symmetry.lowBelow) {
-        addRuleComment(comments, commentRules.symmetryLow);
-      } else if (summary.avgSymmetry > thresholds.symmetry.strongAbove) {
-        addRuleComment(comments, commentRules.symmetryStrong);
-      }
-    }
-
-    if (summary.avgTrunk > thresholds.trunk.elevatedAbove) {
-      addRuleComment(comments, commentRules.trunkElevated);
-    }
-
-    // ケイデンスコメントも計測値がある場合のみ（未計測=avgCadence=0 では出さない）
-    if (summary.metricAvailability.cadence) {
-      if (summary.avgCadence < thresholds.cadence.lowBelow) {
-        addRuleComment(comments, commentRules.cadenceLow);
-      } else if (summary.avgCadence > thresholds.cadence.strongAbove) {
-        addRuleComment(comments, commentRules.cadenceStrong);
-      }
-    }
-  } else {
-    // ─── 膝関節ピーク値コメント（KneePeakTracker が有効な場合のみ）──────────
-    const kp = summary.kneePeaks;
-    if (kp && (kp.leftStrideCount >= 2 || kp.rightStrideCount >= 2)) {
-      // 遊脚期最大屈曲ピーク（中央値）の評価
-      const leftPeak  = kp.leftSwingPeakMedian;
-      const rightPeak = kp.rightSwingPeakMedian;
-      const bothPeakAvail = leftPeak !== null && rightPeak !== null;
-      const anyPeakLow = (leftPeak !== null && leftPeak < thresholds.kneeSwingPeak.lowBelow) ||
-                         (rightPeak !== null && rightPeak < thresholds.kneeSwingPeak.lowBelow);
-      if (anyPeakLow) {
-        addRuleComment(comments, commentRules.kneeSwingPeakLow);
-      }
-      // 遊脚期ピーク左右差
-      if (bothPeakAvail && Math.abs(leftPeak - rightPeak) > thresholds.kneeSwingPeakDiff.elevatedAbove) {
-        addRuleComment(comments, commentRules.kneeSwingPeakDiffElevated);
-      }
-      // 立脚終期伸展不足（最小角度が大きすぎる）
-      const leftExt  = kp.leftStanceMinMedian;
-      const rightExt = kp.rightStanceMinMedian;
-      const extElevated = (leftExt !== null && leftExt > thresholds.kneeStanceExt.elevatedAbove) ||
-                          (rightExt !== null && rightExt > thresholds.kneeStanceExt.elevatedAbove);
-      if (extElevated) {
-        addRuleComment(comments, commentRules.kneeStanceExtElevated);
-      }
-    } else {
-      // ピーク値未確定時は平均値ベースのコメント
-      if (summary.kneeDiff > thresholds.kneeDiff.elevatedAbove) {
-        addRuleComment(comments, commentRules.kneeDiffElevated);
-      } else {
-        addRuleComment(comments, commentRules.kneeDiffStable);
-      }
-    }
-
-    if (summary.hipDiff > thresholds.hipDiff.elevatedAbove) {
-      addRuleComment(comments, commentRules.hipDiffElevated);
-    }
-
-    if (summary.ankleDiff > thresholds.ankleDiff.elevatedAbove) {
-      addRuleComment(comments, commentRules.ankleDiffElevated);
-    }
-
-    if (summary.avgPelvis > thresholds.pelvis.elevatedAbove) {
-      addRuleComment(comments, commentRules.pelvisElevated);
-    }
-
-    // 矢状面でもケイデンスは比較的信頼性があるためコメントを出す
-    if (summary.avgCadence > 0) {
-      if (summary.avgCadence < thresholds.cadence.lowBelow) {
-        addRuleComment(comments, commentRules.cadenceLow);
-      } else if (summary.avgCadence > thresholds.cadence.strongAbove) {
-        addRuleComment(comments, commentRules.cadenceStrong);
-      }
-    }
-
-    // 歩行速度（矢状面では参考値として低速時のみ警告）
-    if (summary.avgSpeed > 0 && summary.avgSpeed < thresholds.speed.slowBelow) {
-      addRuleComment(comments, commentRules.speedSlow);
-    }
+export function createReportSummary({
+  analysisData, analysisPlane, currentPlane, patientId, stepCount, sessionTimestamp,
+  captureMode = 'camera', totalProcessedFrames = analysisData.length,
+  gaitEvents = [], appVersion = APP_VERSION_LABEL, sessionId, kneePeaks = null,
+  calibratedSpeed = null
+}) {
+  const reportPlane = (analysisPlane || currentPlane) === 'sagittal' ? 'sagittal' : 'frontal';
+  const gaitCounts = { left: 0, right: 0 };
+  for (const event of gaitEvents) {
+    if (event.type === 'left_heel_strike') gaitCounts.left++;
+    if (event.type === 'right_heel_strike') gaitCounts.right++;
   }
 
-  if (comments.length === 0) {
-    addRuleComment(comments, commentRules.overall);
+  const stats = {};
+  const total = Math.max(analysisData.length, totalProcessedFrames || 0);
+  for (const key of METRICS) {
+    // Speed is a session measurement only. Sagittal hip-to-hip geometry does not
+    // support measuring pelvic pitch. Robustly guard legacy/uncomputed values.
+    const supported = key !== 'speed' &&
+      (reportPlane !== 'frontal' || !/^(left|right)/.test(key)) &&
+      (reportPlane !== 'sagittal' || (key !== 'pelvis' && key !== 'symmetry')) &&
+      (key !== 'symmetry' || (gaitCounts.left > 0 && gaitCounts.right > 0)) &&
+      (key !== 'cadence' || (gaitCounts.left > 0 && gaitCounts.right > 0));
+    stats[key] = supported ? metricStats(analysisData, key) : { count: 0, mean: null };
   }
-
-  return comments;
-}
-
-export function createReportSummary({ analysisData, analysisPlane, currentPlane, patientId, stepCount, sessionTimestamp, captureMode = 'camera', totalProcessedFrames = analysisData.length, gaitEvents = [], appVersion = APP_VERSION_LABEL, sessionId, kneePeaks = null }) {
-  const reportPlane = analysisPlane || currentPlane;
-  const avgSpeed = averageMetric(analysisData, 'speed', { excludeZero: true });
-  const avgCadence = averageMetric(analysisData, 'cadence', { excludeZero: true });
-  const avgSymmetry = averageMetric(analysisData, 'symmetry');
-  const avgTrunk = averageMetric(analysisData, 'trunk');
-  const avgLeftKnee = averageMetric(analysisData, 'leftKnee', { excludeZero: true });
-  const avgRightKnee = averageMetric(analysisData, 'rightKnee', { excludeZero: true });
-  const avgLeftHip = averageMetric(analysisData, 'leftHip', { excludeZero: true });
-  const avgRightHip = averageMetric(analysisData, 'rightHip', { excludeZero: true });
-  const avgPelvis = averageMetric(analysisData, 'pelvis');
-  const avgLeftAnkle = averageMetric(analysisData, 'leftAnkle', { excludeZero: true });
-  const avgRightAnkle = averageMetric(analysisData, 'rightAnkle', { excludeZero: true });
-  const metricAvailability = {
-    speed: countMetricValues(analysisData, 'speed', { excludeZero: true }) > 0,
-    cadence: countMetricValues(analysisData, 'cadence', { excludeZero: true }) > 0,
-    // 対称性は歩行イベントが検出されたときのみ「有効」とみなす
-    symmetry: gaitEvents.length > 0 && countMetricValues(analysisData, 'symmetry') > 0,
-    trunk: countMetricValues(analysisData, 'trunk') > 0,
-    leftKnee: countMetricValues(analysisData, 'leftKnee', { excludeZero: true }) > 0,
-    rightKnee: countMetricValues(analysisData, 'rightKnee', { excludeZero: true }) > 0,
-    leftHip: countMetricValues(analysisData, 'leftHip', { excludeZero: true }) > 0,
-    rightHip: countMetricValues(analysisData, 'rightHip', { excludeZero: true }) > 0,
-    pelvis: countMetricValues(analysisData, 'pelvis') > 0,
-    leftAnkle: countMetricValues(analysisData, 'leftAnkle', { excludeZero: true }) > 0,
-    rightAnkle: countMetricValues(analysisData, 'rightAnkle', { excludeZero: true }) > 0
-  };
-  const durationMs = analysisData.length > 0
-    ? Math.max(...analysisData.map((item) => item.elapsedMs ?? item.timestamp ?? 0))
-    : 0;
+  const avgSpeed = Number.isFinite(calibratedSpeed) && calibratedSpeed > 0 ? calibratedSpeed : null;
+  const metricAvailability = Object.fromEntries(METRICS.map(key =>
+    [key, key === 'speed' ? avgSpeed !== null : stats[key].count > 0]));
+  const qualityMetrics = Object.fromEntries(METRICS.map(key => [key, {
+    availableFrames: stats[key].count, totalFrames: total,
+    availabilityRatio: total > 0 ? stats[key].count / total : 0
+  }]));
+  const durationMs = analysisData.reduce((max, row) => {
+    const time = row.elapsedMs ?? row.timestamp;
+    return Number.isFinite(time) ? Math.max(max, time) : max;
+  }, 0);
   const validFrames = analysisData.length;
-  const safeTotalProcessedFrames = Math.max(validFrames, totalProcessedFrames || 0);
-  const validFrameRatio = safeTotalProcessedFrames > 0 ? validFrames / safeTotalProcessedFrames : 0;
-  const missingLandmarkRatio = safeTotalProcessedFrames > 0 ? (safeTotalProcessedFrames - validFrames) / safeTotalProcessedFrames : 0;
+  const validFrameRatio = total > 0 ? validFrames / total : 0;
+  const sessionDate = new Date(sessionTimestamp ?? Date.now());
+  const captureModeLabel = captureMode === 'video' ? '動画ファイル' : 'カメラ';
+  const adoptPercent = (validFrameRatio * 100).toFixed(1);
+  const qualitySummary = `取得: ${captureModeLabel} | 有効フレーム: ${validFrames}/${total} (${adoptPercent}%) | 接地候補: 左 ${gaitCounts.left}回・右 ${gaitCounts.right}回`;
+  const metricKeys = reportPlane === 'sagittal'
+    ? ['cadence', 'leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle']
+    : ['cadence', 'symmetry', 'trunk'];
+  const hasMetrics = avgSpeed !== null || metricKeys.some(key => metricAvailability[key]);
+  const comments = [];
+  if (!hasMetrics) {
+    comments.push('評価不可。計測に使えるデータが不足しています。');
+  } else {
+    comments.push('計測値は撮影条件と検出結果に左右されます。映像と合わせて確認してください。');
+  }
+  if (!metricAvailability.cadence) comments.push('ケイデンス未計測。接地候補と歩行区間を確認してください。');
+  if (reportPlane === 'frontal' && !metricAvailability.symmetry) {
+    comments.push('歩行時間の対称性は、左右両方向のステップ間隔が不足しているため未計測です。');
+  }
 
-  const kneeDiff = Math.abs(avgLeftKnee - avgRightKnee);
-  const hipDiff = Math.abs(avgLeftHip - avgRightHip);
-  const ankleDiff = Math.abs(avgLeftAnkle - avgRightAnkle);
-  const sessionDate = new Date(sessionTimestamp || Date.now());
-  const resolvedSessionId = sessionId || buildSessionId({ patientId, sessionTimestamp: sessionDate });
-
-  const summary = {
-    patientId,
-    sessionId: resolvedSessionId,
-    appVersion,
-    reportPlane,
-    captureMode,
-    stepCount,
-    sessionTimestamp: sessionDate,
-    sessionDateLabel: sessionDate.toLocaleDateString('ja-JP'),
-    durationMs,
-    dataPoints: analysisData.length,
-    validFrames,
-    totalProcessedFrames: safeTotalProcessedFrames,
-    validFrameRatio,
-    missingLandmarkRatio,
-    gaitEventDetected: gaitEvents.length > 0,
-    speedPolicyLabel: 'estimated',
-    metricAvailability,
-    avgSpeed,
-    avgCadence,
-    avgSymmetry,
-    avgTrunk,
-    avgLeftKnee,
-    avgRightKnee,
-    avgLeftHip,
-    avgRightHip,
-    avgPelvis,
-    avgLeftAnkle,
-    avgRightAnkle,
-    kneeDiff,
-    hipDiff,
-    ankleDiff,
+  return {
+    patientId, sessionId: sessionId || buildSessionId({ patientId, sessionTimestamp: sessionDate }),
+    appVersion, reportPlane, captureMode, stepCount, gaitCounts, sessionTimestamp: sessionDate,
+    sessionDateLabel: sessionDate.toLocaleDateString('ja-JP'), durationMs, dataPoints: analysisData.length,
+    validFrames, totalProcessedFrames: total, validFrameRatio,
+    missingLandmarkRatio: total > 0 ? (total - validFrames) / total : 0,
+    gaitEventDetected: gaitCounts.left + gaitCounts.right > 0,
+    speedPolicyLabel: avgSpeed === null ? 'unavailable' : 'measured-distance',
+    metricAvailability, qualityMetrics, qualitySummary, comments, avgSpeed,
+    avgCadence: stats.cadence.mean, avgSymmetry: stats.symmetry.mean,
+    avgTrunk: stats.trunk.mean, avgPelvis: stats.pelvis.mean,
+    avgLeftKnee: stats.leftKnee.mean, avgRightKnee: stats.rightKnee.mean,
+    avgLeftHip: stats.leftHip.mean, avgRightHip: stats.rightHip.mean,
+    avgLeftAnkle: stats.leftAnkle.mean, avgRightAnkle: stats.rightAnkle.mean,
+    kneeDiff: reportPlane === 'sagittal' ? pairedDifference(analysisData, 'leftKnee', 'rightKnee') : null,
+    hipDiff: reportPlane === 'sagittal' ? pairedDifference(analysisData, 'leftHip', 'rightHip') : null,
+    ankleDiff: reportPlane === 'sagittal' ? pairedDifference(analysisData, 'leftAnkle', 'rightAnkle') : null,
     thresholds: REPORT_THRESHOLDS[reportPlane],
-    // ── 膝関節ピーク値（KneePeakTracker より）──────────────────────────────
-    // kneePeaks は矢状面解析時のみ有効。ヒールストライクが1回以上検出された
-    // ストライドの中央値を使用。null の場合はピーク値未確定。
-    kneePeaks: kneePeaks || null,
-    // ── 股関節角度の計測方法注記 ────────────────────────────────────────────
-    // 現実装の股関節角度は「肩-股関節-膝」の3D角度であり、純粋な股関節
-    // 屈伸角度（骨盤-大腿骨）ではない。体幹前傾の影響を受けるため、
-    // 絶対値の臨床解釈には注意が必要。左右差（hipDiff）は相対比較として
-    // 一定の有用性を持つ。
-    hipAngleNote: 'trunk-thigh-angle'  // 'trunk-thigh-angle' = 肩-股-膝の角度（参考値）
+    kneePeaks, hipAngleNote: 'trunk-thigh-angle'
   };
-
-  const captureModeLabel = summary.captureMode === 'video' ? '動画ファイル' : 'カメラ';
-  const validPct = (summary.validFrameRatio * 100).toFixed(1);
-  const missingPct = (summary.missingLandmarkRatio * 100).toFixed(1);
-  const gaitLabel = summary.gaitEventDetected ? '検出あり' : '未検出';
-  summary.qualitySummary = `取得: ${captureModeLabel} | 有効フレーム: ${summary.validFrames}/${summary.totalProcessedFrames} (${validPct}%) | 姿勢検出失敗: ${missingPct}% | 歩行イベント: ${gaitLabel}`;
-  summary.comments = buildComments(summary);
-  return summary;
 }

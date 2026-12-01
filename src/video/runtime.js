@@ -22,6 +22,11 @@ export function getMediaPipeTimestamp({ hasStream, currentTime, now = () => perf
   return Math.max(0, Math.floor(safeCurrentTime * 1000 + offset));
 }
 
+export function getAnalysisTimestampOffset(timestampMs, lastDetectionMs) {
+  if (Math.floor(timestampMs) > lastDetectionMs) return 0;
+  return lastDetectionMs + 1000 - timestampMs;
+}
+
 export function getSourceMode({ hasStream, videoFileUrl }) {
   if (videoFileUrl) return 'video';
   if (hasStream) return 'camera';
@@ -98,7 +103,7 @@ export function scheduleMediaWork({
   requestAnimationFrameFn = globalThis.requestAnimationFrame ?? (() => null)
 }) {
   if (videoElement?.requestVideoFrameCallback) {
-    return videoElement.requestVideoFrameCallback(() => callback());
+    return videoElement.requestVideoFrameCallback(callback);
   }
 
   return requestAnimationFrameFn(callback);

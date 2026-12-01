@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   buildStoredPatientIdState,
+  clearAppPreferences,
   getStoredPatientId,
   hasStoredConsent,
   persistConsent,
@@ -50,4 +51,17 @@ test('buildStoredPatientIdState restores patient id and validation-driven button
     }),
     { value: 'PT-0001', submitDisabled: false }
   );
+});
+
+test('onboarding proceeds in session-only mode when accessing browser storage is denied', () => {
+  const denied = () => { throw new DOMException('Denied', 'SecurityError'); };
+  const storage = { getItem: denied, setItem: denied, removeItem: denied };
+  assert.equal(hasStoredConsent({ localStorageRef: storage }), false);
+  assert.deepEqual(buildStoredPatientIdState({
+    localStorageRef: storage,
+    validatePatientId() { throw new Error('There is no restored value to validate'); }
+  }), { value: '', submitDisabled: true });
+  assert.equal(persistConsent({ localStorageRef: storage }), false);
+  assert.equal(persistPatientId({ localStorageRef: storage, patientId: 'TEST' }), false);
+  assert.equal(clearAppPreferences({ localStorageRef: storage, includeConsent: true }), false);
 });

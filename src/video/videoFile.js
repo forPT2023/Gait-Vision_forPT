@@ -58,7 +58,8 @@ export function configureVideoElementForFile(videoElement) {
   videoElement.autoplay = false;
 }
 
-export function waitForVideoLoad({ videoElement, src, timeoutMs = 30000, logger = console }) {
+export function waitForVideoLoad({ videoElement, src, timeoutMs = 30000, logger = console, signal }) {
+  signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     if (!videoElement || !src) {
       reject(new Error('Invalid video source'));
@@ -122,7 +123,17 @@ export function waitForVideoLoad({ videoElement, src, timeoutMs = 30000, logger 
       reject(new Error(mediaError?.message || 'Load failed'));
     };
 
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      clearInterval(pollInterval);
+      cleanup();
+      reject(signal.reason);
+    };
+
     const cleanup = () => {
+      signal?.removeEventListener('abort', onAbort);
       videoElement.removeEventListener?.('loadedmetadata', doneMetadata);
       videoElement.removeEventListener?.('loadeddata', doneData);
       videoElement.removeEventListener?.('canplay', doneCanplay);
@@ -140,6 +151,7 @@ export function waitForVideoLoad({ videoElement, src, timeoutMs = 30000, logger 
     videoElement.addEventListener?.('canplay', doneCanplay);
     videoElement.addEventListener?.('canplaythrough', doneCanplaythrough);
     videoElement.addEventListener?.('error', onError);
+    signal?.addEventListener('abort', onAbort, { once: true });
 
     // Clear any existing src first without calling load() to avoid
     // triggering an extra 'emptied' / media reset cycle.
@@ -159,12 +171,11 @@ export function waitForVideoLoad({ videoElement, src, timeoutMs = 30000, logger 
       done('already-ready');
     }
 
-    pollInterval = setInterval(() => {
-      if (settled) return;
-      if (hasRenderableFrame()) {
-        done('polling-ready');
-      }
-    }, 150);
+    if (!settled) {
+      pollInterval = setInterval(() => {
+        if (hasRenderableFrame()) done('polling-ready');
+      }, 150);
+    }
   });
 }
 
@@ -174,6 +185,7 @@ export async function startVideoPlaybackForAnalysis({
   videoElement,
   logger = console,
   now = () => Date.now(),
+  startSec = null,
   reloadDelayMs = 100,
   playingTimeoutMs = 5000,
   setTimeoutFn = setTimeout,
@@ -191,7 +203,7 @@ export async function startVideoPlaybackForAnalysis({
     };
   }
 
-  if (videoElement.paused === false && !videoElement.ended) {
+  if (videoElement.paused === false && !videoElement.ended && startSec === null) {
     logger.log('[Analysis] Video already playing; skipping restart');
     return {
       videoEpochBaseMs: now(),
@@ -202,32 +214,14 @@ export async function startVideoPlaybackForAnalysis({
   playbackStartLocks.add(videoElement);
   logger.log('[Analysis] Video mode - starting playback');
   try {
-    // When the video has ended, seek back to the start.
-    // Do NOT call load() here: load() resets the media resource pipeline and
-    // can fire a new 'canplay'/'loadeddata' sequence which, combined with any
-    // pending event listeners, causes the video to appear to start twice.
-    // Simply resetting currentTime and calling play() is sufficient for a
-    // replay after a normal end-of-stream.
-    //
-    // NOTE: stopAllProcessing() pre-seeks to currentTime=0 when the video ends,
-    // so on the second analysis currentTime is already 0.
-    //
-    // iOS Safari bug: awaiting the 100ms delay (even when currentTime is already 0)
-    // breaks the user-gesture context, causing play() to throw NotAllowedError.
-    // The delay is only needed when currentTime is NOT at 0 (i.e., the browser needs
-    // time to process the seek).  When currentTime is already 0 — which stopAllProcessing()
-    // guarantees — we skip the delay entirely and call play() immediately.
-    // This is the key fix for "second analysis fails on iOS Safari".
-    if (videoElement.currentTime !== 0) {
-      // Need to seek: set currentTime=0 and give the browser a tick to process it.
-      videoElement.currentTime = 0;
-      // Give the browser one tick to process the seek before play().
-      await new Promise((resolve) => setTimeoutFn(resolve, reloadDelayMs));
-    } else if (videoElement.ended) {
-      // currentTime is already 0 (pre-seeked by stopAllProcessing) but ended=true.
-      // On most browsers play() clears the ended flag without a seek delay.
-      // No await needed — call play() directly to preserve the gesture context.
-      logger.log('[Analysis] Video ended but currentTime=0 (pre-seeked); skipping delay before play()');
+    const target = startSec ?? 0;
+    if (videoElement.currentTime !== target) {
+      videoElement.currentTime = target;
+      // The original untrimmed helper can give slow decoders a settling tick.
+      // For an explicit range, play immediately in the user's click gesture.
+      if (startSec === null) {
+        await new Promise((resolve) => setTimeoutFn(resolve, reloadDelayMs));
+      }
     }
 
     // Wait for the 'playing' event to confirm the browser has actually started
@@ -308,7 +302,9 @@ export async function startVideoPlaybackForAnalysis({
         }
       }, playingTimeoutMs);
 
-      videoElement.play().catch((err) => {
+      videoElement.play().then(() => {
+        if (!videoElement.seeking && !videoElement.paused && !videoElement.ended) onPlaying();
+      }).catch((err) => {
         if (settled) return;
         settled = true;
         cleanup();
