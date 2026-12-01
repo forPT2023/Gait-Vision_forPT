@@ -6,7 +6,7 @@ function toFiniteNumber(value, fallback = 0) {
 }
 
 function formatFixed(value, digits) {
-  return toFiniteNumber(value).toFixed(digits);
+  return Number.isFinite(value) ? value.toFixed(digits) : '';
 }
 
 function sanitizeFilenameSegment(value, { fallback = 'unknown' } = {}) {
@@ -49,11 +49,19 @@ export function buildPdfReportFilename({ patientId, date = new Date() }) {
   return `gait_report_${sanitizeFilenameSegment(patientId)}_${formatCompactDate({ date })}.pdf`;
 }
 
-export function buildAnalysisCsv(analysisData, { bom = '\uFEFF' } = {}) {
-  const rows = Array.isArray(analysisData)
-    ? analysisData.map(formatAnalysisCsvRow)
-    : [];
-  return `${bom}${ANALYSIS_CSV_HEADER}\n${rows.join('\n')}${rows.length ? '\n' : ''}`;
+export function buildAnalysisCsv(analysisData, { bom = '\uFEFF', calibratedSpeed, videoStartSec } = {}) {
+  const includeContext = calibratedSpeed !== undefined || videoStartSec !== undefined;
+  const header = includeContext
+    ? ANALYSIS_CSV_HEADER + ',video_time_s,calibrated_segment_speed_m_s'
+    : ANALYSIS_CSV_HEADER;
+  const rows = Array.isArray(analysisData) ? analysisData.map(point => {
+    const row = formatAnalysisCsvRow(point ?? {});
+    if (!includeContext) return row;
+    const sourceTime = Number.isFinite(videoStartSec) && Number.isFinite(point?.elapsedMs)
+      ? videoStartSec + point.elapsedMs / 1000 : null;
+    return row + ',' + formatFixed(sourceTime, 3) + ',' + formatFixed(calibratedSpeed, 3);
+  }) : [];
+  return `${bom}${header}\n${rows.join('\n')}${rows.length ? '\n' : ''}`;
 }
 
 export function downloadBlobFile({

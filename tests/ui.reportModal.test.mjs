@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  closeReportModal,
   openReportModal,
+  prepareReportForPrint,
   sanitizeReportHtml,
   setReportHtml
 } from '../src/ui/reportModal.js';
 
-test('setReportHtml writes the same html into preview and modal content', () => {
+test('setReportHtml writes only preview html, leaving print canvas IDs unused', () => {
   const preview = { innerHTML: '' };
   const content = { innerHTML: '' };
 
@@ -24,7 +24,7 @@ test('setReportHtml writes the same html into preview and modal content', () => 
   });
 
   assert.equal(preview.innerHTML, '&lt;div&gt;report&lt;/div&gt;');
-  assert.equal(content.innerHTML, '&lt;div&gt;report&lt;/div&gt;');
+  assert.equal(content.innerHTML, '');
 });
 
 test('setReportHtml escapes raw html payloads in non-DOM environments', () => {
@@ -69,24 +69,52 @@ test('sanitizeReportHtml escapes iframe markup in non-DOM fallback mode', () => 
 
   assert.equal(sanitized, '&lt;div&gt;safe&lt;/div&gt;&lt;iframe src=&quot;https://example.com&quot;&gt;&lt;/iframe&gt;');
 });
-test('openReportModal and closeReportModal toggle the modal show class', () => {
+test('Escape closes the report, restores focus and re-enables the background', () => {
   const calls = [];
+  const background = { inert: false };
+  const opener = { isConnected: true, focus: () => calls.push('return focus') };
+  let keyboardHandler;
   const modal = {
     classList: {
       add(value) { calls.push(['add', value]); },
       remove(value) { calls.push(['remove', value]); }
-    }
+    },
+    setAttribute() {},
+    addEventListener(name, listener) { keyboardHandler = listener; },
+    removeEventListener(name, listener) { assert.equal(listener, keyboardHandler); },
+    focus() { calls.push('dialog focus'); }
   };
-
   const documentRef = {
+    activeElement: opener,
     getElementById(id) {
-      assert.equal(id, 'report-modal');
-      return modal;
+      return { 'report-modal': modal, 'main-app': background }[id];
     }
   };
 
   openReportModal({ documentRef });
-  closeReportModal({ documentRef });
+  assert.equal(background.inert, true);
+  keyboardHandler({ key: 'Escape', preventDefault() {} });
+  assert.equal(background.inert, false);
+  assert.deepEqual(calls, [['add', 'show'], 'dialog focus', ['remove', 'show'], 'return focus']);
+});
 
-  assert.deepEqual(calls, [['add', 'show'], ['remove', 'show']]);
+test('printing copies rendered canvas bitmaps without duplicating IDs in the document', () => {
+  const calls = [];
+  const source = { width: 300, height: 200 };
+  const clonedChart = {
+    getContext: () => ({ drawImage: (...args) => calls.push(args) }),
+    removeAttribute: (attribute) => calls.push(attribute)
+  };
+  const copy = { querySelectorAll: () => [clonedChart], childNodes: [clonedChart] };
+  const preview = {
+    childElementCount: 1,
+    querySelectorAll: () => [source],
+    cloneNode: () => copy
+  };
+  const content = { replaceChildren: (...children) => calls.push(children) };
+  const documentRef = {
+    getElementById: (id) => ({ 'report-preview': preview, 'report-content': content })[id]
+  };
+  assert.equal(prepareReportForPrint({ documentRef }), true);
+  assert.deepEqual(calls, [[source, 0, 0], 'id', [clonedChart]]);
 });

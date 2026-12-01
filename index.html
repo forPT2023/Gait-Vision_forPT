@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#2563eb">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-title" content="GaitVISION">
   <title>Gait VISION forPT - 歩行分析システム</title>
 
+  <link rel="stylesheet" href="./src/ui/workflow.css">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
 
-  <script src="https://cdn.tailwindcss.com"></script>
 
   <script type="importmap">
   {
@@ -155,11 +155,12 @@
     }
     @media print {
       @page { size: A4 portrait; margin: 10mm; }
-      body * { display: none !important; }
-      #print-report, #print-report * { display: block !important; }
+      body > :not(#print-report) { display: none !important; }
+      html, body { height: auto !important; overflow: visible !important; background: white !important; }
+      #print-report { display: block !important; }
       #print-report { position: absolute; top: 0; left: 0; width: 100%; background: white; color: black; font-size: 10px !important; }
       #print-report canvas { display: block !important; max-width: 100%; height: auto !important; }
-      #print-report .report-compact { page-break-inside: avoid; }
+      #print-report .report-chart-box, #print-report tr { break-inside: avoid; }
       #print-report h1 { font-size: 16px !important; margin: 0 0 8px 0 !important; }
       #print-report h2 { font-size: 12px !important; margin: 8px 0 4px 0 !important; }
       #print-report p { font-size: 9px !important; margin: 2px 0 !important; line-height: 1.3 !important; }
@@ -206,11 +207,9 @@
     .screen-card button { width: 100%; padding: 0.875rem; border-radius: 0.5rem; border: 1px solid #3b82f6; background: #2563eb; color: white; font-weight: 600; font-size: 1rem; cursor: pointer; transition: all 0.2s; }
     .screen-card button:hover:not(:disabled) { background: #1d4ed8; border-color: #2563eb; }
     .screen-card button:disabled { opacity: 0.5; cursor: not-allowed; }
-    #orientation-warning { position: fixed; top: 0; left: 0; width: 100%; height: var(--app-height, 100dvh); background: rgba(0,0,0,0.95); display: none; align-items: center; justify-content: center; z-index: 2000; padding: 2rem; }
-    #orientation-warning.show { display: flex; }
-    #orientation-warning .warning-content { text-align: center; color: white; }
-    #orientation-warning .warning-icon { font-size: 4rem; margin-bottom: 1rem; }
-    #orientation-warning h3 { font-size: 1.5rem; margin-bottom: 1rem; }
+    #orientation-warning { display: none; padding: .4rem .75rem; color: #fde68a; background: #2a2110; }
+    #orientation-warning.show { display: block; }
+
     .notification { position: fixed; top: 1rem; right: 1rem; background: #1a1f2e; color: #e2e8f0; padding: 1rem 1.5rem; border-radius: 0.5rem; box-shadow: 0 10px 25px rgba(0,0,0,0.8); border: 1px solid #2d3748; z-index: 3000; animation: slideIn 0.3s ease-out; min-width: 220px; }
     .notification.error { background: #ef4444; }
     .notification.success { background: #10b981; }
@@ -320,12 +319,11 @@
       <h3 style="color: #cbd5e1; font-size: 1.125rem; margin-bottom: 1rem;">プライバシーとデータ保護について</h3>
       <p style="margin-bottom: 1rem; color: #cbd5e1;">本アプリケーションは歩行分析を目的としています。以下の点にご同意ください：</p>
       <ul style="line-height: 1.8;">
-        <li>✅ <strong>初回起動時のみインターネット接続が必要です</strong><br>
-        <span style="color: #94a3b8; font-size: 0.875rem;">（分析ライブラリの読み込み。2回目以降はオフラインで動作します）</span></li>
+        <li>✅ <strong>起動と解析ライブラリの読み込みには、インターネット接続が必要です</strong></li>
         <li>✅ <strong>カメラ映像・分析データはすべてこのデバイス内で処理されます</strong><br>
         <span style="color: #94a3b8; font-size: 0.875rem;">（外部サーバーへの送信は一切ありません）</span></li>
-        <li>✅ <strong>データはブラウザ内（IndexedDB）に暗号化保存されます</strong><br>
-        <span style="color: #94a3b8; font-size: 0.875rem;">（他のアプリやWebサイトからはアクセスできません）</span></li>
+        <li>✅ <strong>保存する数値結果は、このブラウザに暗号化して保管します</strong><br>
+        <span style="color: #94a3b8; font-size: 0.875rem;">（元動画と解析動画は履歴に保存しません。最後に使った匿名IDは入力候補として残ります）</span></li>
         <li>✅ <strong>対象者IDには匿名コード（例: PT-00001）のみ使用してください</strong><br>
         <span style="color: #94a3b8; font-size: 0.875rem;">（氏名・電話番号・メールアドレスは入力しないでください）</span></li>
       </ul>
@@ -337,9 +335,9 @@
     <div class="screen-card">
       <h2>📋 対象者情報入力</h2>
       <p style="color: #e2e8f0; margin-bottom: 1rem;">分析対象者の匿名IDを入力してください。</p>
-      <input type="text" id="patient-id-input" placeholder="例: PT-00001, P-2024-0001" maxlength="50">
+      <input type="text" id="patient-id-input" aria-label="対象者の匿名ID" autocomplete="off" placeholder="例: PT-00001, P-2024-0001" maxlength="50">
       <p class="note" style="color: #ef4444; font-weight: 600;">⚠️ 必ず匿名コードを使用してください</p>
-      <p class="note" style="color: #94a3b8; font-size: 0.875rem; margin-top: 0.5rem;">（氏名・電話番号・メールアドレスは入力できません）</p>
+      <p class="note" style="color: #94a3b8; font-size: 0.875rem; margin-top: 0.5rem;">（氏名・電話番号・メールアドレスは入力しないでください）</p>
       <p id="patient-id-error" style="color: #ef4444; font-size: 0.875rem; margin-top: 0.5rem; display: none;"></p>
       <button id="patient-submit-btn" disabled>✅ 次へ（メインアプリへ）</button>
       <p class="note" style="color: #64748b; font-size: 0.75rem; margin-top: 1rem;">💡 IDを入力すると「次へ」ボタンが有効になります</p>
@@ -359,12 +357,21 @@
         <div style="display: flex; gap: 1rem; align-items: center;">
           <span id="device-mode-badge" class="device-mode-badge" data-mode="desktop">デスクトップ版</span>
           <span id="cache-status" style="color: #64748b; font-size: 0.75rem; display: none;" title="Service Workerのキャッシュ状態"></span>
-          <span id="patient-display" style="color: #cbd5e1; font-size: 0.875rem; cursor: pointer; text-decoration: underline;" title="クリックして変更"></span>
+          <button type="button" id="patient-display" class="workflow-action" title="対象者の匿名IDを変更"></button>
+          <button type="button" id="btn-session-history" class="workflow-action">履歴</button>
           <span id="recording-info" style="color: #ef4444; font-weight: 600; font-size: 0.875rem; display: none;"></span>
           <span id="fps-display" style="color: #10b981; font-weight: 600; font-size: 0.875rem;">FPS: 0</span>
         </div>
       </div>
     </header>
+    <div id="orientation-warning"><span id="orientation-message"></span></div>
+    <div class="workflow-status" id="workflow-status">
+      <button type="button" id="btn-capture-setup" class="workflow-action">撮影・区間設定</button>
+      <button type="button" id="btn-result-review" class="workflow-action" disabled>結果を確認</button>
+      <label id="workflow-export-select" hidden>動画出力 <select id="quick-video-export-mode" aria-label="動画の出力内容"><option value="skeleton">骨格のみ</option><option value="overlay">元映像と骨格</option></select></label>
+      <button type="button" id="btn-cancel-video-export" class="workflow-action" hidden>動画生成を中止</button>
+      <span id="workflow-save-status" class="workflow-note" role="status"></span>
+    </div>
 
     <!-- ========== DEBUG LOG PANEL (iPhone Safari 診断用) ========== -->
     <div id="dbg-panel" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:9999;background:rgba(0,0,0,0.92);color:#0f0;font-family:monospace;font-size:11px;max-height:55vh;overflow-y:auto;padding:6px 8px;border-top:2px solid #0f0;" onclick="event.stopPropagation()">
@@ -402,10 +409,12 @@
         <div class="phone-stage-note">※ 解析完了後に、解析動画・グラフ閲覧と結果出力へ進みます。</div>
       </div>
       <div class="phone-stage-analyzing">
-        <div class="phone-stage-title">② 解析中（解析動画・グラフを生成しています）</div>
+        <div class="phone-stage-title">解析中</div>
+        <progress id="phone-analysis-progress" max="100" aria-label="動画解析の進捗"></progress>
+        <div class="phone-stage-grid"><button type="button" id="btn-phone-stop" class="warn-action">解析を停止</button></div>
       </div>
       <div class="phone-stage-results">
-        <div class="phone-stage-title">③ 結果閲覧・出力</div>
+        <div class="phone-stage-title">結果閲覧・出力</div>
         <div class="phone-stage-grid">
           <button id="btn-phone-stage-save" class="success-action">🎥 解析動画を保存</button>
           <button id="btn-phone-stage-report" class="accent-action">📄 レポートを閲覧</button>
@@ -416,7 +425,7 @@
         </div>
       </div>
     </div>
-    <div id="phone-capture-hint">動画を選択すると「元動画プレビュー」に表示されます。解析完了後は「解析プレビュー」も確認できます。</div>
+    <div id="phone-capture-hint">動画を選択すると「元動画プレビュー」に表示されます。解析完了後は「結果を確認」から、映像と波形を一緒に確認できます。</div>
 
     <div id="phone-video-preview-stack">
       <div class="phone-preview-card phone-capture-only">
@@ -427,9 +436,9 @@
       </div>
       <div class="phone-preview-card phone-results-only">
         <h3>✨ 解析プレビュー（マーカー重畳）</h3>
-        <p>解析終了後に自動生成されるプレビュー動画です。スクロールしながら結果を確認できます。</p>
+        <p>「元映像と骨格」で生成した動画をここで確認できます。</p>
         <video id="phone-analyzed-preview" controls playsinline webkit-playsinline preload="metadata" x-webkit-airplay="allow"></video>
-        <span id="phone-analyzed-preview-empty" class="phone-preview-empty">解析後のプレビュー動画はまだありません。解析を開始してください。</span>
+        <span id="phone-analyzed-preview-empty" class="phone-preview-empty">映像付きの動画はまだ生成されていません。「結果を確認」では動画を生成せずに骨格を確認できます。</span>
       </div>
     </div>
 
@@ -442,14 +451,12 @@
       </div>
 
       <div id="charts-container">
-        <div class="chart-wrapper frontal-chart"><canvas id="chart-speed"></canvas></div>
         <div class="chart-wrapper frontal-chart"><canvas id="chart-cadence"></canvas></div>
         <div class="chart-wrapper frontal-chart"><canvas id="chart-symmetry"></canvas></div>
         <div class="chart-wrapper frontal-chart"><canvas id="chart-trunk"></canvas></div>
         <div class="chart-wrapper sagittal-chart"><canvas id="chart-knee"></canvas></div>
         <div class="chart-wrapper sagittal-chart"><canvas id="chart-hip"></canvas></div>
         <div class="chart-wrapper sagittal-chart"><canvas id="chart-ankle"></canvas></div>
-        <div class="chart-wrapper sagittal-chart"><canvas id="chart-pelvis"></canvas></div>
       </div>
     </div>
 
@@ -508,17 +515,120 @@
     </div>
   </div>
 
-  <div id="orientation-warning">
-    <div class="warning-content">
-      <div class="warning-icon">📱</div>
-      <h3>画面の向きを変更してください</h3>
-      <p id="orientation-message">前額面分析には縦向き（ポートレート）が推奨されます</p>
-    </div>
-  </div>
+  <dialog id="capture-setup" class="workflow-dialog" aria-labelledby="capture-setup-title">
+    <h2 id="capture-setup-title">撮影と解析の準備</h2>
+    <ul>
+      <li>カメラを固定し、頭から足先までが画面に入るように撮影してください。</li>
+      <li>前額面は正面、矢状面は真横から。別の人が画面に入らないようにしてください。</li>
+      <li>可能なら、立ち止まりや方向転換を含まない連続した歩行区間を選びます。</li>
+    </ul>
+    <section class="workflow-section">
+      <h3>今回の撮影条件</h3>
+      <div class="workflow-grid">
+        <label>履物 <select id="capture-footwear"><option value="">未記録</option><option>裸足</option><option>靴</option><option>装具あり</option><option>その他</option></select></label>
+        <label>補助具 <select id="capture-assistance"><option value="">未記録</option><option>なし</option><option>杖</option><option>歩行器</option><option>介助あり</option><option>その他</option></select></label>
+        <label>撮影位置 <select id="capture-camera"><option value="">未記録</option><option>正面</option><option>背面</option><option>左側</option><option>右側</option></select></label>
+      </div>
+      <label><input type="checkbox" id="capture-persist" checked> 今回の数値結果をこのブラウザに保存する</label>
+    </section>
+    <section class="workflow-section" id="capture-range-section" hidden>
+      <h3>解析する動画区間</h3>
+      <video id="capture-range-preview" controls muted playsinline preload="metadata" aria-label="区間を選ぶ元動画"></video>
+      <p>動画を目視で確認し、開始・終了を秒で指定します。空欄なら動画の端まで解析します。</p>
+      <div class="workflow-grid">
+        <label>開始（秒）<input id="capture-start" type="number" min="0" step="0.001" inputmode="decimal" placeholder="先頭"></label>
+        <label>終了（秒）<input id="capture-end" type="number" min="0" step="0.001" inputmode="decimal" placeholder="末尾"></label>
+      </div>
+      <div class="workflow-actions">
+        <button type="button" id="capture-mark-start">再生位置を開始に</button>
+        <button type="button" id="capture-mark-end">再生位置を終了に</button>
+        <button type="button" id="capture-full-range">全尺に戻す</button>
+      </div>
+      <details class="workflow-section">
+        <summary>距離と通過時刻から平均速度を求める</summary>
+        <p>実際に測った距離と、その区間を対象者が通過した動画上の時刻を入力します。</p>
+        <div class="workflow-grid">
+          <label>距離（m）<input id="capture-distance" type="number" min="0.001" step="0.001" inputmode="decimal"></label>
+          <label>通過開始（秒）<input id="capture-distance-start" type="number" min="0" step="0.001" inputmode="decimal"></label>
+          <label>通過終了（秒）<input id="capture-distance-end" type="number" min="0" step="0.001" inputmode="decimal"></label>
+        </div>
+        <div class="workflow-actions">
+          <button type="button" id="capture-mark-distance-start">再生位置を通過開始に</button>
+          <button type="button" id="capture-mark-distance-end">再生位置を通過終了に</button>
+        </div>
+      </details>
+      <output id="capture-range-status" aria-live="polite"></output>
+    </section>
+    <form method="dialog" class="workflow-actions"><button class="workflow-primary">閉じる</button></form>
+  </dialog>
+
+  <dialog id="result-review" class="workflow-dialog" aria-labelledby="result-review-title">
+    <h2 id="result-review-title">解析結果の確認</h2>
+    <p id="result-quality-overview" aria-live="polite"></p>
+    <table class="workflow-table">
+      <thead><tr><th scope="col">指標</th><th scope="col">取得状況</th></tr></thead>
+      <tbody id="result-quality-table"></tbody>
+    </table>
+    <section class="workflow-section" id="review-timeline-section" hidden>
+      <h3>元動画と波形</h3>
+      <div class="workflow-review-stage">
+        <video id="review-video" muted playsinline preload="metadata" aria-label="解析区間の元動画"></video>
+        <canvas id="review-overlay" aria-hidden="true"></canvas>
+      </div>
+      <label><input type="checkbox" id="review-show-overlay" checked> 骨格を重ねる</label>
+      <div class="workflow-actions">
+        <button type="button" id="review-prev">前の解析フレーム</button>
+        <button type="button" id="review-play">再生</button>
+        <button type="button" id="review-next">次の解析フレーム</button>
+        <label>再生速度 <select id="review-rate"><option value="1">等速</option><option value=".5">0.5倍</option><option value=".25">0.25倍</option></select></label>
+      </div>
+      <label>動画上の位置 <input type="range" id="review-position" step=".001"></label>
+      <output id="review-position-status"></output>
+      <div class="workflow-grid"><label>波形の指標 <select id="review-metric"></select></label></div>
+      <canvas id="review-plot" class="workflow-plot" width="640" height="110" aria-label="時系列波形と左右の接地。時間の変更は上のスライダーでも操作できます。"></canvas>
+      <details class="workflow-section">
+        <summary>接地イベントを目視で修正</summary>
+        <p>動画を停止し、接地したフレームで左・右を指定します。現在位置の前後0.18秒以内にある最も近い接地は置き換えられます。</p>
+        <div class="workflow-actions">
+          <button type="button" data-foot-contact="left">左接地を設定</button>
+          <button type="button" data-foot-contact="right">右接地を設定</button>
+          <button type="button" data-foot-contact="remove">最寄りの接地を削除</button>
+          <button type="button" data-foot-contact="reset">自動検出に戻す</button>
+        </div>
+        <output id="review-contact-status" aria-live="polite"></output>
+      </details>
+    </section>
+    <section class="workflow-section" id="result-video-export" hidden>
+      <h3>共有用の動画</h3>
+      <div class="workflow-grid">
+        <label>出力内容 <select id="video-export-mode"><option value="skeleton">骨格のみ</option><option value="overlay">元映像と骨格</option></select></label>
+      </div>
+      <p class="workflow-note">骨格のみを選ぶと元映像と音声を含めずに出力します。CSV・PDFは別に保存できます。</p>
+    </section>
+    <form method="dialog" class="workflow-actions"><button class="workflow-primary">閉じる</button></form>
+  </dialog>
+
+  <dialog id="session-history" class="workflow-dialog" aria-labelledby="session-history-title">
+    <h2 id="session-history-title">対象者別の履歴</h2>
+    <p id="session-history-status" role="status"></p>
+    <div id="session-history-list" class="workflow-history-list"></div>
+    <section id="session-history-comparison" class="workflow-section" hidden>
+      <h3>比較</h3>
+      <p id="session-comparison-status"></p>
+      <table class="workflow-table">
+        <thead><tr><th scope="col">指標</th><th scope="col">比較元</th><th scope="col">比較先</th><th scope="col">差</th></tr></thead>
+        <tbody id="session-comparison-data"></tbody>
+      </table>
+    </section>
+    <form method="dialog" class="workflow-actions">
+      <button class="workflow-primary">閉じる</button>
+      <button type="button" id="delete-all-sessions">このブラウザの解析データを全削除</button>
+    </form>
+  </dialog>
 
   <div id="report-modal">
     <div id="report-modal-content">
-      <h1>Gait VISION forPT - 分析レポート</h1>
+      <h1 id="report-title">Gait VISION forPT - 分析レポート</h1>
       <div id="report-preview"></div>
       <div class="button-group">
         <button class="btn-print" id="btn-report-print">🖨️ 印刷</button>
@@ -567,21 +677,19 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/luxon@3.4.4/build/global/luxon.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-luxon@1.3.1/dist/chartjs-adapter-luxon.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-streaming@2.0.0/dist/chartjs-plugin-streaming.min.js"></script>
 
   <!-- PDF Export Libraries -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 
   <script type="module">
-    import { PoseLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
     import { LM, createInitialEmaValues } from './src/analysis/constants.js';
-    import { buildAnalysisDataPoint, calculateCadenceFromEvents } from './src/analysis/session.js';
-    import { calcJointAngles, calcLandmarkQuality, calcPelvicTilt, calcStepSymmetry, calcSymmetryIndex, calcTrunkAngle, calcWalkingSpeed, detectGaitEvent, ema, KneePeakTracker, QUALITY_THRESHOLD_HIGH, QUALITY_THRESHOLD_LOW } from './src/analysis/metrics.js';
-    import { buildStoredPatientIdState, hasStoredConsent, persistConsent, persistPatientId } from './src/app/bootstrap.js';
+    import { buildAnalysisDataPoint, buildFrameMetrics, calculateCalibratedSpeed, recomputeGaitMetrics } from './src/analysis/session.js';
+    import { calcJointAngles, calcLandmarkQuality, detectGaitEvent, KneePeakTracker, QUALITY_THRESHOLD_HIGH, QUALITY_THRESHOLD_LOW } from './src/analysis/metrics.js';
+    import { buildStoredPatientIdState, clearAppPreferences, hasStoredConsent, persistConsent, persistPatientId } from './src/app/bootstrap.js';
     import { buildSessionRecord } from './src/app/session.js';
+    import { makeSessionContext, fixFootContact } from './src/app/workflow.js';
+    import { createCaptureSetup, createHistoryPanel, createResultReview } from './src/ui/workflow.js';
     import { createInitialAnalysisState, createStartedAnalysisState } from './src/app/state.js';
     import { applyPdfImageLayout, buildPdfImageLayout, buildReportHtml } from './src/report/render.js';
     import { createReportSummary } from './src/report/summary.js';
@@ -593,7 +701,7 @@
     import { showNotification as renderNotification } from './src/ui/notifications.js';
     import { updateOrientationWarning } from './src/ui/orientation.js';
     import { validatePatientId } from './src/ui/patient.js';
-    import { closeReportModal, openReportModal, setReportHtml } from './src/ui/reportModal.js';
+    import { closeReportModal, openReportModal, prepareReportForPrint, clearPrintedReport, setReportHtml } from './src/ui/reportModal.js';
     import { closeGuideModal, openGuideModal } from './src/ui/guideModal.js';
     import { restoreScreenState, showMainApp, showPatientScreen } from './src/ui/screens.js';
     import { applyViewportHeightVar } from './src/ui/viewport.js';
@@ -604,11 +712,13 @@
     import { buildCameraConstraints, listAvailableVideoInputs, releaseCameraResources, shouldRestartCameraForOrientationChange, startCameraStreamWithFallbacks, stopMediaStream, waitForVideoMetadataAndPlay } from './src/video/camera.js';
     import { calcVideoDrawRect, calculateCanvasLayout, getDefaultVideoAspectRatio, resolveDisplaySourceDimensions, syncCanvasDisplaySize } from './src/video/display.js';
     import { buildAnalyzedVideoFilename, buildRecordingFilename, buildRecordingMetadata, closeSaveRecordingDialog, createCanvasRecordingSession, downloadBlob, formatRecordingInfoText, resetRecordedVideoState, showSaveRecordingDialog as showRecordingSaveDialog } from './src/video/recording.js';
-    import { cancelScheduledHandle, cancelScheduledMediaWork, clearLoadedVideoState as clearVideoRuntimeState, findInterpolatedAnalysisPoint, getMediaPipeTimestamp, getPostAnalysisStopPlan, getSourceMode, prepareForVideoLoad, scheduleAnalysisFrame, scheduleMediaWork, shouldSkipPreDraw, shouldSkipPostDraw } from './src/video/runtime.js';
+    import { cancelScheduledHandle, cancelScheduledMediaWork, clearLoadedVideoState as clearVideoRuntimeState, findInterpolatedAnalysisPoint, getAnalysisTimestampOffset, getMediaPipeTimestamp, getPostAnalysisStopPlan, getSourceMode, prepareForVideoLoad, scheduleAnalysisFrame, scheduleMediaWork, shouldSkipPreDraw, shouldSkipPostDraw } from './src/video/runtime.js';
     import { configureVideoElementForFile, createVideoFileInput, disposeVideoFileInput, startVideoPlaybackForAnalysis, triggerVideoFilePicker, waitForVideoLoad } from './src/video/videoFile.js';
 
+    import { buildExportFrames, createSourceFrameRateSampler, drawVideoInRealTime, normalizeVideoRange, seekDecodedVideoFrame, withVideoDeadline } from './src/video/export.js';
+
     // ── VERSION TAG (for cache-busting verification) ──────────────────────────────
-    console.log('[Gait-Vision] v3.10.72 loaded — fix: trunk/pelvis EMA guard (Bug#6) + sessionId consistency (Bug#7) + speed EMA guard (Bug#8) + symmetry null化・speed=0チャートskip (Bug#9) + 解析動画フル尺エクスポート (Bug#10) + 解析動画マーカー遅延修正 (Bug#10v3) + ブリッジ描画ループ(映像/マーカーズレ解消) + 最終コードレビュー小バグ修正 + スマホ解析動画マーカーズレ修正 (Bug#11) + ウォームアップ区間マーカー表示バグ修正 (Bug#10v4)');
+    console.log('[Gait-Vision] v3.10.73 loaded — session identity, metric validity, review and history');
 
     // ── DEBUG LOG PANEL (スマホ Safari 診断用) ────────────────────────────────────
     // sessionStorage にログを永続化することで、画面がリセットされた後でも読み出せる。
@@ -706,6 +816,8 @@
     })();
 
     let poseLandmarker = null;
+    let poseInferenceReady = false;
+    let poseInitialization = null;
     let currentPlane = 'frontal';
     let analysisPlane = 'frontal';
     let isAnalyzing = false;
@@ -713,12 +825,15 @@
     let isRecording = false;
     let isHandlingRecordAction = false;
     let lastRecordActionAt = 0;
+    let isCameraStarting = false;
     let isLoadingVideo = false; // Prevent concurrent video loads
     // プレビューループが detectForVideo を await 中は true。
     // startAnalysis() がこのフラグを確認し、並行 detectForVideo を防ぐ。
     let isPreviewDetecting = false;
     let mediaStream = null;
     let mediaRecorder = null;
+    let recordingCaptureStream = null;
+    let recordingStopTimeout = null;
     let recordedChunks = [];
     let recordedVideoBlob = null;
     let recordingMimeType = '';
@@ -727,11 +842,19 @@
     let patientId = '';
     let analysisStartEpochMs = null;
     let analysisStartMpTimestamp = null;
-    // Bug#7修正: セッションID をセッション開始時に1回だけ生成し、
-    // buildSessionRecord（DB保存）と createReportSummary（レポート表示）の
-    // 両方に同一IDを渡すことでDB⇔レポート間のID不一致を防ぐ。
-    let currentSessionId = null;
+    let currentSession = null;
+    let completedResult = null;
+    let recordingSession = null;
+    let saveState = '';
+    let clearingData = false;
+    let pendingPersistence = Promise.resolve();
+    let correctionPending = false;
     let analysisVideoStartMs = 0;
+    let analysisVideoRange = null;
+    let sourceFrameRateSampler = createSourceFrameRateSampler();
+    let cameraTimestampOffset = 0;
+    let videoExportController = null;
+    let activeVideoFileInput = null;
     let analysisVideoWidth = 0;
     let analysisVideoHeight = 0;
     let analysisCanvasWidth = 0;  // 解析時のキャンバスサイズ（ランドマーク座標変換に使用）
@@ -770,6 +893,8 @@
     let analyzedPreviewUrl = null;
     let analyzedPreviewBlob = null;
     let analyzedPreviewMimeType = '';
+    let skeletonPreview = null;
+    let isSavingAnalyzedVideo = false;
     let isGeneratingAnalyzedPreview = false;
     // WebCodecs コーデック選択結果キャッシュ（同一セッション内で再利用）
     // { type, configKey } の形式。encW/encH/bitrate/fpsが変わった場合は無効化。
@@ -778,13 +903,12 @@
     let videoEpochBaseMs = null;
     let videoFrameCallbackHandle = null;
     let mpTimestampOffset = 0;
-    let lastAnalysisMpTimestamp = 0;
     // Tracks the highest timestamp ever passed to poseLandmarker.detectForVideo()
     // across both the preview loop and the analysis loop.  Used to ensure the
     // next analysis run starts with a strictly-greater timestamp so MediaPipe
     // never sees a non-monotonic sequence (which would cause it to silently
     // skip detection and leave the canvas without landmarks for ~1 second).
-    let lastDetectForVideoTimestamp = 0;
+    let lastDetectForVideoTimestamp = -1;
     let isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     let deviceMode = 'desktop';
     let chartsVisibleOnPhone = false;
@@ -792,7 +916,7 @@
     let recordingInterval = null;
     let orientationRestartTimeoutId = null;
 
-    const videoElement = document.getElementById('video-element');
+    let videoElement = document.getElementById('video-element');
     const canvasElement = document.getElementById('canvas-element');
     const canvasCtx = canvasElement.getContext('2d');
     const fpsDisplay = document.getElementById('fps-display');
@@ -806,13 +930,7 @@
     const chartController = createChartController({
       ChartCtor: window.Chart,
       document,
-      getVideoContext: () => ({
-        videoFileUrl,
-        videoEpochBaseMs,
-        currentTime: videoElement && !Number.isNaN(videoElement.currentTime) ? videoElement.currentTime : 0
-      }),
-      notifyReset: () => showNotification('波形をリセットしました', 'info'),
-      logger: console
+      notifyReset: () => showNotification('波形をリセットしました', 'info')
     });
 
     ({
@@ -871,11 +989,10 @@
       videoEpochBaseMs = nextState.videoEpochBaseMs;
       // オリジナル Blob への参照もクリア（メモリリーク防止）
       videoFileBlob = null;
+      originalPreviewUrl = revokePreviewUrl(originalPreviewUrl);
       // Reset MediaPipe timestamp offset when the video file is unloaded so the
       // next video starts from timestamp 0 without a stale offset.
       mpTimestampOffset = 0;
-      lastAnalysisMpTimestamp = 0;
-      lastDetectForVideoTimestamp = 0;
       analysisVideoStartMs = 0;
       analysisVideoWidth = 0;
       analysisVideoHeight = 0;
@@ -897,6 +1014,7 @@
       analyzedPreviewUrl = revokePreviewUrl(analyzedPreviewUrl);
       analyzedPreviewBlob = null;
       analyzedPreviewMimeType = '';
+      skeletonPreview = null;
     }
 
     function syncPhoneVideoPreviews() {
@@ -945,11 +1063,11 @@
       });
     }
 
-    function getCurrentMediaPipeTimestamp() {
+    function getCurrentMediaPipeTimestamp(sourceTime = videoElement.currentTime) {
       return getMediaPipeTimestamp({
         hasStream: !!videoElement.srcObject,
-        currentTime: videoElement.currentTime,
-        now: () => performance.now(),
+        currentTime: sourceTime,
+        now: () => performance.now() + cameraTimestampOffset,
         offset: mpTimestampOffset
       });
     }
@@ -983,63 +1101,14 @@
     }
 
     function estimateAnalysisFrameRate() {
-      if (!Array.isArray(analysisData) || analysisData.length < 4) {
-        return null;
-      }
-
-      const deltas = [];
-      let prev = analysisData[0]?.elapsedMs;
+      const intervals = [];
       for (let i = 1; i < analysisData.length; i++) {
-        const current = analysisData[i]?.elapsedMs;
-        if (!Number.isFinite(current) || !Number.isFinite(prev)) {
-          prev = current;
-          continue;
-        }
-
-        const delta = current - prev;
-        if (delta > 0 && delta < 1000) {
-          deltas.push(delta);
-        }
-        prev = current;
+        const deltaMs = analysisData[i].elapsedMs - analysisData[i - 1].elapsedMs;
+        if (deltaMs > 0 && deltaMs <= 1000) intervals.push(deltaMs);
       }
-
-      if (!deltas.length) {
-        return null;
-      }
-
-      deltas.sort((a, b) => a - b);
-      const medianDelta = deltas[Math.floor(deltas.length / 2)];
-      if (!Number.isFinite(medianDelta) || medianDelta <= 0) {
-        return null;
-      }
-
-      return 1000 / medianDelta;
-    }
-
-    function estimateExportFrameRate(sourceVideoElement) {
-      // 動画ファイルのエクスポートfps推定。
-      // captureStream(fps) に渡す値はあくまで「上限ヒント」であり、
-      // 実際の録画フレームは canvas が更新されたタイミングで発生する。
-      // 高すぎる値（例: 60fps）は不要なフレームを連続送信させてしまい、
-      // 動画のカクツキや重複フレームの原因になる。
-      // 低すぎる値（例: 10fps）は録画が間引かれてカクツキになる。
-      // → 30fps を基準に、解析中の実測フレームレートで補正する。
-      const analysisFps = estimateAnalysisFrameRate();
-      const sourceDurationSec = Number.isFinite(sourceVideoElement?.duration) ? sourceVideoElement.duration : null;
-      // analysisData の密度（フレーム数 / 動画秒数）はスキップフレームが多いと低くなるため
-      // 補正値として使わず参考程度にする。
-      const sampledFps = (sourceDurationSec && sourceDurationSec > 0 && analysisData.length >= 2)
-        ? (analysisData.length / sourceDurationSec)
-        : null;
-      // analysisFps を優先し、sampledFps は analysisFps がない場合のみ使用する。
-      const primaryFps = analysisFps ?? sampledFps;
-      if (!Number.isFinite(primaryFps) || primaryFps <= 0) {
-        return 30; // デフォルト
-      }
-      // 24〜30fps にクランプ: 高すぎると重複フレーム問題を起こし、低すぎるとカクツキになる。
-      // 解析fpsが30を超えていても captureStream に30を渡すことでMediaRecorderへの
-      // フレーム送信頻度を抑制し、滑らかな出力を保証する。
-      return Math.round(Math.min(30, Math.max(24, primaryFps)));
+      intervals.sort((left, right) => left - right);
+      const median = intervals[Math.floor(intervals.length / 2)];
+      return median ? 1000 / median : 30;
     }
 
     function estimateExportVideoBitrate({ width, height, fps }) {
@@ -1059,7 +1128,7 @@
         documentRef: document,
         windowRef: window,
         currentPlane,
-        isMobile
+        isMobile: isMobile && Boolean(mediaStream) && !isAnalyzing
       });
     }
 
@@ -1077,59 +1146,48 @@
     }
 
     async function clearAllData() {
-      if (!confirm('すべてのデータを削除しますか？この操作は取り消せません。')) return;
+      if (analysisBusy() || clearingData) return false;
+      if (!confirm('このブラウザの保存済み結果、現在の動画・解析結果、最後の対象者IDを削除しますか？')) return false;
+      clearingData = true;
+      syncWorkflowUi();
       try {
+        await pendingPersistence;
         await sessionStorage.clearAllData();
-        showNotification('すべてのデータを削除しました', 'success');
+        clearAppPreferences();
+        try { sessionStorageDebugClear(); } catch (_) {}
+        releaseCamera();
+        clearLoadedVideoState();
+        originalPreviewUrl = null;
+        if (recordedVideoBlob) discardRecordedVideo();
+        prepareForNewCaptureSession({ resetCharts: true });
+        captureSetup.resetConditions();
+        syncVideoSetup();
+        patientId = '';
+        document.getElementById('patient-id-input').value = '';
+        document.getElementById('patient-submit-btn').disabled = true;
+        document.getElementById('main-app').classList.add('hidden');
+        showPatientScreen({ documentRef: document });
+        showNotification('このブラウザの解析データを削除しました', 'success');
+        return true;
       } catch (error) {
-        console.error('Clear data error:', error);
-        showNotification('削除エラー: ' + error.message, 'error');
+        console.error('[Storage] Clear failed:', error);
+        showNotification('このブラウザの保存データを削除できませんでした。', 'error');
+        return false;
+      } finally {
+        clearingData = false;
+        syncWorkflowUi();
       }
     }
 
+    function sessionStorageDebugClear() {
+      _dbgLines = [];
+      window.sessionStorage.removeItem(_DBG_SS_KEY);
+    }
+
     async function openDataSettingsMenu() {
-      const options = [
-        '1. すべての分析データを削除',
-        '2. キャッシュをクリア（次回起動時に再ダウンロード）',
-        '3. キャンセル'
-      ].join('\n');
-
-      const choice = prompt(
-        '設定メニュー\n\n' + options + '\n\n選択してください（1-3）:',
-        '3'
-      );
-
-      if (choice === '1') {
-        const confirm1 = confirm('すべての分析データを削除しますか？\n\nこの操作は元に戻せません。');
-        if (confirm1) {
-          await clearAllData();
-        }
-      } else if (choice === '2') {
-        const confirm2 = confirm(
-          'キャッシュをクリアしますか？\n\n' +
-          '次回起動時にCDNから再ダウンロードが必要になります。\n' +
-          '（インターネット接続が必要）'
-        );
-        if (confirm2) {
-          try {
-            const cacheNames = await caches.keys();
-            for (const cacheName of cacheNames) {
-              await caches.delete(cacheName);
-            }
-            if ('serviceWorker' in navigator) {
-              const registrations = await navigator.serviceWorker.getRegistrations();
-              for (const registration of registrations) {
-                await registration.unregister();
-              }
-            }
-            showNotification('キャッシュをクリアしました。ページをリロードします...', 'success');
-            setTimeout(() => window.location.reload(), 2000);
-          } catch (error) {
-            console.error('Cache clear error:', error);
-            showNotification('キャッシュクリアに失敗しました: ' + error.message, 'error');
-          }
-        }
-      }
+      if (analysisBusy() || clearingData) return;
+      await pendingPersistence;
+      if (!analysisBusy() && !clearingData) return historyPanel.open();
     }
 
     function showNotification(message, type) {
@@ -1182,9 +1240,10 @@
       const _stack = new Error().stack.split('\n').slice(1,6).join(' | ');
       dbgLog('[prepareForNewCapture] called! phoneFlowView: ' + phoneFlowView + ' → capture | stack: ' + _stack);
       phoneFlowView = 'capture';
+      if (!isAnalyzing) clearCompletedResult();
       resetAnalysisOutputButtons();
       if (resetCharts) {
-        chartController.resetCharts();
+        chartController.resetCharts({ notify: false });
       }
       closeReportModal({ documentRef: document });
       syncDeviceModeUi();
@@ -1212,6 +1271,7 @@
     }
 
     function syncPhoneStageActions(quickActionState = null) {
+      syncWorkflowUi();
       const state = quickActionState || getPhoneQuickActionDisabledState({
         analyzedVideoDisabled: document.getElementById('btn-save-analyzed-video').disabled,
         reportDisabled: document.getElementById('btn-report').disabled,
@@ -1481,12 +1541,16 @@
       ctx.restore();
 
       if (showLabels && worldLandmarks && worldLandmarks.length > 0) {
-        const angles = calcJointAngles(worldLandmarks);
+        const angles = calcJointAngles(worldLandmarks, landmarks);
         if (angles) {
-          drawAngleLabel(landmarks[LM.LEFT_KNEE],  '膝: ' + Math.round(angles.leftKnee)  + '°', ctx, scaleX, scaleY, offsetX, offsetY);
-          drawAngleLabel(landmarks[LM.RIGHT_KNEE], '膝: ' + Math.round(angles.rightKnee) + '°', ctx, scaleX, scaleY, offsetX, offsetY);
-          drawAngleLabel(landmarks[LM.LEFT_HIP],   '股: ' + Math.round(angles.leftHip)   + '°', ctx, scaleX, scaleY, offsetX, offsetY);
-          drawAngleLabel(landmarks[LM.RIGHT_HIP],  '股: ' + Math.round(angles.rightHip)  + '°', ctx, scaleX, scaleY, offsetX, offsetY);
+          const labels = [
+            [LM.LEFT_KNEE, '膝', angles.leftKnee], [LM.RIGHT_KNEE, '膝', angles.rightKnee],
+            [LM.LEFT_HIP, '体幹–大腿', angles.leftHip], [LM.RIGHT_HIP, '体幹–大腿', angles.rightHip],
+            [LM.LEFT_ANKLE, '足首', angles.leftAnkle], [LM.RIGHT_ANKLE, '足首', angles.rightAnkle]
+          ];
+          for (const [index, label, value] of labels) {
+            if (Number.isFinite(value)) drawAngleLabel(landmarks[index], label + ': ' + Math.round(value) + '°', ctx, scaleX, scaleY, offsetX, offsetY);
+          }
         }
       }
     }
@@ -1506,13 +1570,19 @@
     }
 
     async function initPoseLandmarker() {
+      if (poseLandmarker) return true;
+      poseInitialization ??= initializePoseLandmarker();
       try {
-        // 注意: poseLandmarker.close() は WebGL コンテキストを破棄するため呼ばない。
-        // 既存インスタンスがあれば null にして GC に任せる（close は呼ばない）。
-        if (poseLandmarker) {
-          poseLandmarker = null;
-        }
+        return await poseInitialization;
+      } finally {
+        poseInitialization = null;
+      }
+    }
 
+    async function initializePoseLandmarker() {
+      try {
+        const { PoseLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
+        // Reuse the detector for every source. Closing it destroys its WebGL context.
         const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm');
 
         const create = async (delegate) => {
@@ -1529,13 +1599,24 @@
           });
         };
 
+        // Software WebGL can take seconds per frame, causing short clips to end
+        // during warmup. Prefer the CPU delegate before loading the detector.
+        let delegate = 'GPU';
         try {
-          poseLandmarker = await create('GPU');
-        } catch (gpuErr) {
-          console.warn('[MediaPipe] ⚠️ GPU delegate failed, fallback to CPU:', gpuErr);
+          const gl = document.createElement('canvas').getContext('webgl2');
+          const rendererInfo = gl?.getExtension('WEBGL_debug_renderer_info');
+          const renderer = rendererInfo ? gl.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL) : '';
+          if (!gl || /swiftshader|llvmpipe|softpipe|software/i.test(renderer)) delegate = 'CPU';
+        } catch { delegate = 'CPU'; }
+        try {
+          poseLandmarker = await create(delegate);
+        } catch (error) {
+          if (delegate === 'CPU') throw error;
+          console.warn('[MediaPipe] GPU delegate failed, falling back to CPU:', error);
           poseLandmarker = await create('CPU');
         }
 
+        lastDetectForVideoTimestamp = -1;
         showNotification('MediaPipe初期化完了', 'success');
         return true;
       } catch (error) {
@@ -1548,14 +1629,14 @@
     let previewAnimationId = null;
 
     function startCameraPreview() {
-      let previewPrevWorldLandmarks = null;
-      let previewPrevMpTimestamp = null;
       // 最初の数フレームはMediaPipeが前回の検出結果を返すことがあるため
       // ランドマーク描画を抑制してちらつきを防ぐ。
       let previewWarmupFrames = 0;
       const PREVIEW_WARMUP_FRAMES = 3;
 
+      const previewSource = videoElement;
       async function drawPreview() {
+        if (previewSource !== videoElement) return;
         if (!videoElement.srcObject && !videoElement.src) {
           cancelAnimationFrame(previewAnimationId);
           previewAnimationId = null;
@@ -1595,7 +1676,7 @@
             try {
               // 解析開始直前に drawImage したが isAnalyzing がまだ false の場合、
               // detectForVideo を呼ぶ前にもう一度チェックして競合を回避する
-              if (isAnalyzing) {
+              if (isAnalyzing || isStartingAnalysis) {
                 cancelAnimationFrame(previewAnimationId);
                 previewAnimationId = null;
                 return;
@@ -1605,14 +1686,21 @@
               // canvasElement（固定フレーム）を渡すことで、推論中に動画が進んでも
               // ランドマークと映像フレームが一致する
               // Record the timestamp so startAnalysis() can guarantee monotonicity.
-              lastDetectForVideoTimestamp = Math.max(lastDetectForVideoTimestamp, mpTimestamp);
+              if (mpTimestamp <= lastDetectForVideoTimestamp) {
+                previewAnimationId = requestAnimationFrame(drawPreview);
+                return;
+              }
+              lastDetectForVideoTimestamp = mpTimestamp;
               isPreviewDetecting = true;
               let results;
               try {
                 results = await poseLandmarker.detectForVideo(canvasElement, mpTimestamp);
+                poseInferenceReady = true;
               } finally {
                 isPreviewDetecting = false;
               }
+
+              if (previewSource !== videoElement) return;
 
               // await 完了後に再チェック：解析が開始されていたら描画をスキップ
               if (isAnalyzing) {
@@ -1637,37 +1725,6 @@
                     canvasCtx, previewW, previewH, 0, 0);
                 }
 
-                const deltaT = (previewPrevMpTimestamp != null) ? (mpTimestamp - previewPrevMpTimestamp) : 0;
-
-                if (worldLandmarks && deltaT > 0 && previewPrevWorldLandmarks) {
-                  // 前額面では関節角度を計算しない
-                  const angles = currentPlane === 'sagittal' ? calcJointAngles(worldLandmarks) : null;
-                  const trunkAngle = calcTrunkAngle(worldLandmarks, currentPlane);
-                  const pelvicTilt = calcPelvicTilt(worldLandmarks, currentPlane);
-                  const speed = calcWalkingSpeed(worldLandmarks, previewPrevWorldLandmarks, deltaT);
-
-                  // Preview values (cadence is omitted in preview)
-                  const previewData = {
-                    timestamp: Date.now(),
-                    speed: isFinite(speed) ? Math.max(0, speed) : 0,
-                    cadence: 0,
-                    // プレビューではgaitEventsがないため対称性は常にnull（未計算）
-                    symmetry: angles ? calcSymmetryIndex(angles.leftKnee, angles.rightKnee) : null,
-                    trunk: isFinite(trunkAngle) ? Math.max(0, trunkAngle) : 0,
-                    pelvis: isFinite(pelvicTilt) ? Math.max(0, pelvicTilt) : 0,
-                    leftKnee: angles && isFinite(angles.leftKnee) ? angles.leftKnee : 0,
-                    rightKnee: angles && isFinite(angles.rightKnee) ? angles.rightKnee : 0,
-                    leftHip: angles && isFinite(angles.leftHip) ? angles.leftHip : 0,
-                    rightHip: angles && isFinite(angles.rightHip) ? angles.rightHip : 0,
-                    leftAnkle: angles && isFinite(angles.leftAnkle) ? angles.leftAnkle : 0,
-                    rightAnkle: angles && isFinite(angles.rightAnkle) ? angles.rightAnkle : 0
-                  };
-
-                  chartController.updateCharts(previewData);
-                }
-
-                previewPrevWorldLandmarks = worldLandmarks;
-                previewPrevMpTimestamp = mpTimestamp;
               }
             } catch (error) {
               // Log error but continue preview
@@ -1689,60 +1746,72 @@
     }
 
     async function startCamera({ showSuccessNotification = true } = {}) {
+      if (analysisBusy() || clearingData) return false;
+      isCameraStarting = true;
+      syncPhoneStageActions();
+      const candidate = document.createElement('video');
+      let stream;
+      let adopted = false;
       try {
-        prepareForNewCaptureSession({ resetCharts: true });
-        if (isAnalyzing) {
-          stopAllProcessing();
-        }
-        clearLoadedVideoState();
-        if (mediaStream) {
-          releaseCamera();
-        }
-
-        // MediaPipe は初回のみ初期化（再初期化は WebGL context lost を引き起こす）。
-        if (!poseLandmarker) {
-          await initPoseLandmarker();
-        }
-
+        await initPoseLandmarker();
+        configureVideoElementForFile(candidate);
+        candidate.setAttribute('aria-hidden', 'true');
+        candidate.style.cssText = 'position:fixed;left:-9999px;top:0;width:4px;height:4px;opacity:.01;pointer-events:none;';
+        document.body.append(candidate);
         const constraints = buildCameraConstraints({
           windowWidth: window.innerWidth,
           windowHeight: window.innerHeight,
           preferredFacingMode: cameraPreference.facingMode,
           preferredDeviceId: cameraPreference.deviceId
         });
-        mediaStream = await startCameraStreamWithFallbacks({
+        stream = await startCameraStreamWithFallbacks({
           mediaDevices: navigator.mediaDevices,
-          videoElement,
-          constraints,
-          waitForVideoMetadataAndPlayFn: waitForVideoMetadataAndPlay,
-          logger: console,
-          timeoutMs: 5000
+          videoElement: candidate,
+          constraints: cameraPreference.deviceId ? constraints.slice(0, 1) : constraints,
+          waitForVideoMetadataAndPlayFn: waitForVideoMetadataAndPlay
         });
+
+        const previousVideo = videoElement;
+        const replacesFile = Boolean(videoFileUrl);
+        releaseCamera();
+        clearLoadedVideoState();
+        if (replacesFile || !completedResult) prepareForNewCaptureSession({ resetCharts: true });
+        candidate.id = previousVideo.id;
+        candidate.removeAttribute('style');
+        candidate.removeAttribute('aria-hidden');
+        previousVideo.replaceWith(candidate);
+        videoElement = candidate;
+        mediaStream = stream;
+        adopted = true;
+        cameraTimestampOffset = getAnalysisTimestampOffset(Math.floor(performance.now()), lastDetectForVideoTimestamp);
         await refreshCameraOptions();
         resizeCanvas();
         startCameraPreview();
-        chartController.startCharts(); // Start chart streaming
+        syncVideoSetup();
+        setRecordButtonForCameraMode(document.getElementById('btn-record'));
 
-        // Reset button for camera mode
-        const recordBtn = document.getElementById('btn-record');
-        setRecordButtonForCameraMode(recordBtn);
-
-        // Change button to Camera OFF
-        document.getElementById('btn-camera').textContent = '📷 カメラOFF';
-        document.getElementById('btn-camera').classList.remove('btn-primary');
-        document.getElementById('btn-camera').classList.add('btn-danger');
-
-        if (showSuccessNotification) {
-          showNotification('カメラ起動成功', 'success');
-        }
-        return;
+        const cameraButton = document.getElementById('btn-camera');
+        cameraButton.textContent = '📷 カメラOFF';
+        cameraButton.classList.remove('btn-primary');
+        cameraButton.classList.add('btn-danger');
+        if (showSuccessNotification) showNotification('カメラを起動しました。', 'success');
+        return true;
       } catch (error) {
-        console.error('Camera error:', error);
-        if (error?.code === 'POSE_INIT_FAILED') {
-          showNotification(error.message, 'error');
-        } else {
-          showNotification('カメラの使用が許可されていません。ブラウザ設定を確認してください。', 'error');
+        console.warn('[Camera] Unable to start camera:', error);
+        if (error?.code !== 'POSE_INIT_FAILED') {
+          showNotification(error?.name === 'NotAllowedError' || error?.name === 'SecurityError'
+            ? 'カメラへのアクセスが許可されていません。ブラウザ設定を確認してください。'
+            : 'カメラを起動できませんでした。接続や他のアプリでの使用状況を確認してください。', 'error');
         }
+        return false;
+      } finally {
+        if (!adopted) {
+          stopMediaStream(stream);
+          candidate.srcObject = null;
+          candidate.remove();
+        }
+        isCameraStarting = false;
+        syncPhoneStageActions();
       }
     }
 
@@ -1796,238 +1865,328 @@
         }
 
         try {
-          await startCamera({ showSuccessNotification: false });
-          showNotification('端末の向き変更に合わせてカメラ表示を最適化しました', 'success');
+          resizeCanvas();
+          syncOrientationWarning();
         } catch (error) {
           console.error('[Orientation] Camera refresh failed:', error);
         }
       }, 250);
     }
 
-    async function loadVideoFile() {
-      prepareForNewCaptureSession({ resetCharts: true });
-
-      // Prevent concurrent loads
-      if (isLoadingVideo) {
-        showNotification('動画を読み込み中です。少々お待ちください。', 'warning');
+    function loadVideoFile() {
+      if (isLoadingVideo || isCameraStarting || isStartingAnalysis || isAnalyzing || mediaRecorder || isGeneratingAnalyzedPreview) {
+        showNotification('現在の処理を終了してから新しい動画を選択してください。', 'warning');
         return;
       }
 
+      activeVideoFileInput?.remove();
       const input = createVideoFileInput({ documentRef: document });
-      let cleanupTimer = null;
-      let cleanedUp = false;
-      const cleanupInput = () => {
-        if (cleanedUp) return;
-        cleanedUp = true;
-        if (cleanupTimer) {
-          clearTimeout(cleanupTimer);
-          cleanupTimer = null;
-        }
+      activeVideoFileInput = input;
+      function cleanupInput() {
+        if (activeVideoFileInput === input) activeVideoFileInput = null;
         disposeVideoFileInput({ input });
-      };
+      }
 
-      input.onchange = async (e) => {
-        const file = e.target.files[0];
-        if (!file) {
-          cleanupInput();
-          return;
-        }
-
+      input.oncancel = cleanupInput;
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        const isCurrent = activeVideoFileInput === input;
         cleanupInput();
+        if (!file || !isCurrent || isLoadingVideo || isCameraStarting || isStartingAnalysis || isAnalyzing || isRecording || isGeneratingAnalyzedPreview) return;
 
         isLoadingVideo = true;
         syncPhoneStageActions();
-
+        const candidate = document.createElement('video');
+        const candidateUrl = URL.createObjectURL(file);
+        let adopted = false;
         try {
-          showNotification('動画を読み込み中...', 'info');
+          showNotification('動画を確認しています…', 'info');
+          configureVideoElementForFile(candidate);
+          candidate.setAttribute('aria-hidden', 'true');
+          candidate.style.cssText = 'position:fixed;left:-9999px;top:0;width:4px;height:4px;opacity:0;pointer-events:none;';
+          document.body.append(candidate);
+          await waitForVideoLoad({ videoElement: candidate, src: candidateUrl, timeoutMs: 15000 });
+          if (!Number.isFinite(candidate.duration) || candidate.duration <= 0) {
+            throw new Error('長さを確認できない動画です。');
+          }
+          await initPoseLandmarker();
+          if (!poseInferenceReady && !isPreviewDetecting) {
+            // First GPU inference may compile shaders. Do it on a paused frame
+            // so short videos don't finish while the detector initializes.
+            const warmup = document.createElement('canvas');
+            const scale = Math.min(1, 1280 / Math.max(candidate.videoWidth, candidate.videoHeight));
+            warmup.width = Math.max(1, Math.round(candidate.videoWidth * scale));
+            warmup.height = Math.max(1, Math.round(candidate.videoHeight * scale));
+            warmup.getContext('2d').drawImage(candidate, 0, 0, warmup.width, warmup.height);
+            const timestamp = Math.max(0, lastDetectForVideoTimestamp + 1);
+            lastDetectForVideoTimestamp = timestamp;
+            await poseLandmarker.detectForVideo(warmup, timestamp);
+            poseInferenceReady = true;
+          }
 
+          // Adopt the already-decoded element only after the new file passed
+          // preparation. Cancelling or rejection preserves current results.
+          const previousVideo = videoElement;
           ({
-            isAnalyzing,
-            isRecording,
-            animationFrameId,
-            previewAnimationId,
-            videoFrameCallbackHandle,
-            videoFileUrl,
-            videoEpochBaseMs
+            isAnalyzing, isRecording, animationFrameId, previewAnimationId, videoFrameCallbackHandle,
+            videoFileUrl, videoEpochBaseMs
           } = prepareForVideoLoad({
-            animationFrameId,
-            previewAnimationId,
-            cancelAnimationFrameFn: cancelAnimationFrame,
-            videoElement,
-            videoFrameCallbackHandle,
-            videoFileUrl,
-            URLRef: URL,
-            logger: console,
-            mediaRecorder,
-            chartController,
-            mediaStream,
-            releaseCameraFn: releaseCamera,
-            analyzedVideoButton: document.getElementById('btn-save-analyzed-video')
+            animationFrameId, previewAnimationId, cancelAnimationFrameFn: cancelAnimationFrame,
+            videoElement: previousVideo, videoFrameCallbackHandle, videoFileUrl, URLRef: URL,
+            mediaRecorder, chartController, mediaStream, releaseCameraFn: releaseCamera
           }));
-
-          // Create new video URL
-          videoFileUrl = URL.createObjectURL(file);
-          // オリジナル Blob を保持（iOS Safari では fetch(objectURL) が制限されるため）
+          prepareForNewCaptureSession({ resetCharts: true });
+          candidate.id = previousVideo.id;
+          candidate.removeAttribute('style');
+          candidate.removeAttribute('aria-hidden');
+          previousVideo.replaceWith(candidate);
+          videoElement = candidate;
+          candidate.addEventListener('timeupdate', refreshAnalysisProgress);
+          videoFileUrl = candidateUrl;
           videoFileBlob = file;
+          adopted = true;
           originalPreviewUrl = revokePreviewUrl(originalPreviewUrl);
-          originalPreviewUrl = videoFileUrl;
-          clearAnalyzedPreviewState();
-          _wcCodecCache = null; // 新しい動画ではコーデックキャッシュをリセット
-          syncPhoneVideoPreviews();
-          videoEpochBaseMs = null;
-
-          // iOS/Safari stability
-          configureVideoElementForFile(videoElement);
-
-          // Setup load handler (loadedmetadata can be unreliable -> fallback to canplay/loadeddata)
-          await waitForVideoLoad({
-            videoElement,
-            src: videoFileUrl,
-            timeoutMs: 30000,
-            logger: console
-          });
-
-          // Setup ended handler
-          // NOTE: Do NOT call ensureAnalyzedPreviewReady() here.
-          // Doing so causes exportVideoElement to replay the video from the start,
-          // which the user experiences as the video playing twice.
-          // Analyzed preview generation is deferred to when the user explicitly
-          // requests it (save button), or via the deferred background path below.
-          videoElement.onended = async () => {
-            // 再入防止: onended ハンドラーを即座にクリアして二重発火を防ぐ。
-            // renderAnalyzedVideoBlob が videoElement.src をクリアして load() を呼ぶと
-            // iOS/Safari では ended イベントが再発火することがある。
-            dbgLog('[onended] fired! isAnalyzing=' + isAnalyzing + ' analysisData=' + analysisData.length + ' videoFileUrl=' + (videoFileUrl ? 'YES' : 'null'));
-            videoElement.onended = null;
-            if (isAnalyzing) {
-              await finalizeSession();
-              stopAllProcessing();
-              // stopAllProcessing() 内の enableAnalysisExportButtons で
-              // btn-save-analyzed-video も有効化・syncPhoneQuickActions も呼ばれるため
-              // ここでは追加通知のみ行う
-              if (videoFileUrl && analysisData.length > 0) {
-                showNotification('解析完了！', 'success');
-                // phone モードでは解析後プレビューを自動生成して即座に表示する。
-                // renderAnalyzedVideoBlob は videoElement.src を一時クリアして
-                // オフスクリーンデコーダーを使うため、onended ハンドラが完全に
-                // 終了してから（= イベントループを 1 周挟んでから）実行する。
-                // 直接 await すると onended コールバック内で src が変わり、
-                // ブラウザが videoElement をリセットして初期画面に戻るケースがある。
-                if (deviceMode === 'phone') {
-                  setTimeout(async () => {
-                    dbgLog('[AutoPreview] 200ms setTimeout fired. phoneFlowView=' + phoneFlowView + ' videoFileUrl=' + (videoFileUrl ? 'YES' : 'null') + ' analysisData=' + analysisData.length);
-                    try {
-                      await ensureAnalyzedPreviewReady({ notify: false });
-                      dbgLog('[AutoPreview] SUCCESS: preview generated. phoneFlowView=' + phoneFlowView);
-                      showNotification('解析プレビューを表示しました。下にスクロールして確認できます。', 'success');
-                    } catch (e) {
-                      // 自動生成に失敗しても致命的ではない — ユーザーがボタンから手動生成可能
-                      dbgLog('[AutoPreview] FAILED: code=' + e?.code + ' msg=' + e?.message + ' phoneFlowView=' + phoneFlowView);
-                      console.warn('[AutoPreview] 自動プレビュー生成に失敗 phoneFlowView=' + phoneFlowView + ' analysisData.length=' + analysisData.length, e);
-                    }
-                    dbgLog('[AutoPreview] setTimeout callback DONE. phoneFlowView=' + phoneFlowView);
-                  }, 200);
-                }
-              } else if (videoFileUrl && analysisData.length === 0) {
-                // 解析データが1件も取れなかった場合（動画が短すぎる・ランドマーク未検出など）
-                showNotification('解析データが取得できませんでした。動画に人物が映っているか確認してください。', 'warning');
-              }
-            }
-          };
-
-          // MediaPipe は初回のみ初期化する。
-          // 動画を切り替えるたびに close() → 再初期化すると WebGL コンテキストが
-          // 破壊され「WebGL: context lost」→「program.name=id」エラーが連鎖する。
-          // タイムスタンプのリセットは startAnalysis() 内の mpTimestampOffset で行う。
-          if (!poseLandmarker) {
-            await initPoseLandmarker();
-          }
-
-          // Update UI first so canvas-container becomes visible before resize
-          const recordBtn = document.getElementById('btn-record');
-          setRecordButtonForVideoMode(recordBtn);
+          originalPreviewUrl = URL.createObjectURL(file);
+          _wcCodecCache = null;
+          syncVideoSetup();
+          setRecordButtonForVideoMode(document.getElementById('btn-record'));
           syncDeviceModeUi();
-
-          // Resize canvas
           resizeCanvas();
-
-          // waitForVideoLoad now guarantees readyState >= 2, so the video
-          // element has decoded pixel data.  Start the preview loop — it draws
-          // every frame including while paused (readyState >= 2 guard).
           startCameraPreview();
-
-          showNotification('動画読み込み完了', 'success');
-
+          showNotification('動画を読み込みました。', 'success');
         } catch (error) {
-          dbgLog('[loadVideoFile] ERROR: code=' + error?.code + ' msg=' + error?.message);
-          console.error('[Video] Error (loadVideoFile catch — phoneFlowView will reset to capture):', error);
           if (error?.code !== 'POSE_INIT_FAILED') {
-            showNotification('動画読み込みエラー: ' + error.message, 'error');
+            showNotification('動画を読み込めませんでした。MP4または端末で再生できる動画をお試しください。', 'error');
           }
-
-          clearLoadedVideoState();
-          originalPreviewUrl = null;
-          clearAnalyzedPreviewState();
-          syncPhoneVideoPreviews();
-
-          const recordBtn = document.getElementById('btn-record');
-          setRecordButtonForVideoMode(recordBtn, { disabled: true });
-          syncDeviceModeUi();
+          console.warn('[Video] load failed:', error);
         } finally {
-          // Always reset loading flag
+          if (!adopted) {
+            candidate.removeAttribute('src');
+            candidate.load();
+            candidate.remove();
+            URL.revokeObjectURL(candidateUrl);
+          }
           isLoadingVideo = false;
           syncPhoneStageActions();
         }
       };
 
-      input.oncancel = () => {
-        cleanupInput();
-      };
-
-      // CRITICAL: Must call click() synchronously in the same event loop
-      // Some browsers block programmatic click() if there's any async operation before it
       try {
-        triggerVideoFilePicker({
-          input,
-          logger: console
-        });
-        cleanupTimer = setTimeout(() => {
-          cleanupInput();
-        }, 60000);
-      } catch (e) {
-        console.error('[Video] ❌ Failed to trigger file dialog:', e);
-        showNotification('ファイル選択ダイアログを開けませんでした', 'error');
+        triggerVideoFilePicker({ input, logger: console });
+      } catch (error) {
+        console.warn('[Video] file picker failed:', error);
+        showNotification('ファイル選択画面を開けませんでした。', 'error');
         cleanupInput();
       }
     }
 
-    async function finalizeSession() {
-      dbgLog('[finalizeSession] analysisData=' + analysisData.length + ' phoneFlowView=' + phoneFlowView);
-      if (analysisData.length === 0) return;
-      try {
-        const sessionData = buildSessionRecord({
-          patientId,
-          analysisPlane,
-          captureMode: getAnalysisSourceMode() === 'video' ? 'video' : 'camera',
-          analysisData,
-          gaitEvents,
-          stepCount,
-          analysisFrameCount,
-          sessionTimestamp: analysisStartEpochMs || Date.now(),
-          appVersion: APP_VERSION_LABEL,
-          sessionId: currentSessionId || undefined
-        });
-        const sessionId = await saveSession(sessionData);
-        if (!sessionId) {
-          throw createAppError('SESSION_SAVE_FAILED', 'セッション保存に失敗しました。');
+    function analysisBusy() {
+      return isAnalyzing || isStartingAnalysis || isCameraStarting || isRecording || Boolean(mediaRecorder) || isLoadingVideo || isGeneratingAnalyzedPreview || isSavingAnalyzedVideo || isSavingPdf || correctionPending;
+    }
+
+    const workflowEl = id => document.getElementById(id);
+    const captureSetup = createCaptureSetup({ document, onChange: syncWorkflowUi });
+    const resultReview = createResultReview({ document, drawOverlay: drawReviewOverlay, onCorrect: correctContact, notify: showNotification });
+    const historyPanel = createHistoryPanel({
+      document,
+      storage: sessionStorage,
+      getPatientId: () => patientId,
+      getCurrent: () => {
+        const result = completedResult;
+        if (!result) return null;
+        const { sessionId, patientId, plane, captureMode, conditions, timestamp } = result.context;
+        return { sessionId, patientId, plane, captureMode, conditions, timestamp,
+          appVersion: APP_VERSION_LABEL, summary: result.summary };
+      },
+      onClear: clearAllData,
+      onDelete: item => {
+        if (completedResult?.context.sessionId === item.sessionId) {
+          completedResult.storageId = null;
+          saveState = '保存した記録は削除済みです。表示中の結果はこの画面に残っています。';
+          syncWorkflowUi();
         }
-        phoneFlowView = 'results';
-        syncDeviceModeUi();
-        showNotification('セッションデータを保存しました', 'success');
-      } catch (error) {
-        console.error('Finalize session error:', error);
-        showNotification('セッション保存エラー: ' + error.message, 'error');
       }
+    });
+
+    function getSelectedVideoRange() { return captureSetup.getRange(); }
+    function getSelectedVideoExportMode() { return captureSetup.getExportMode(); }
+
+    function syncVideoSetup() {
+      captureSetup.update(videoFileUrl, videoElement.duration);
+      syncOrientationWarning();
+    }
+
+    function clearCompletedResult() {
+      resultReview.close();
+      closeReportModal({ documentRef: document });
+      while (reportCharts.length) reportCharts.pop().destroy();
+      setReportHtml({ documentRef: document, reportHTML: '' });
+      clearPrintedReport({ documentRef: document });
+      reportSession = null;
+      currentSession = null;
+      completedResult = null;
+      analysisData = [];
+      gaitEvents = [];
+      stepCount = 0;
+      saveState = '';
+      captureSetup.resetExportMode();
+      workflowEl('quick-video-export-mode').value = 'skeleton';
+      syncWorkflowUi();
+    }
+
+    function syncWorkflowUi() {
+      const busy = analysisBusy() || clearingData;
+      workflowEl('patient-display').disabled = busy;
+      workflowEl('btn-session-history').disabled = busy || !patientId;
+      workflowEl('btn-capture-setup').disabled = busy;
+      workflowEl('btn-result-review').disabled = busy || !completedResult;
+      workflowEl('btn-cancel-video-export').hidden = !isGeneratingAnalyzedPreview;
+      workflowEl('workflow-export-select').hidden = !completedResult?.url || isAnalyzing;
+      workflowEl('quick-video-export-mode').disabled = busy;
+      workflowEl('workflow-save-status').textContent = saveState;
+      workflowEl('btn-phone-stop').disabled = !isAnalyzing;
+      for (const id of ['btn-frontal', 'btn-sagittal', 'btn-video', 'camera-select']) workflowEl(id).disabled = busy;
+      workflowEl('btn-camera').disabled = isStartingAnalysis || isCameraStarting || isLoadingVideo || isGeneratingAnalyzedPreview || clearingData;
+      workflowEl('btn-settings').disabled = busy;
+      workflowEl('btn-phone-stage-settings').disabled = busy;
+    }
+
+    function refreshAnalysisProgress() {
+      const progress = workflowEl('phone-analysis-progress');
+      if (!(isAnalyzing && analysisVideoRange)) { progress.removeAttribute('value'); return; }
+      const { startSec, endSec } = analysisVideoRange;
+      progress.value = Math.max(0, Math.min(100, 100 * (videoElement.currentTime - startSec) / (endSec - startSec)));
+    }
+
+    function drawReviewOverlay(ctx, width, height, point, result) {
+      if (!point?.landmarks || !result.canvasWidth || !result.canvasHeight) return;
+      const rect = calcVideoDrawRect(result.canvasWidth, result.canvasHeight, result.videoWidth, result.videoHeight);
+      ctx.save();
+      ctx.scale(width / rect.w, height / rect.h);
+      ctx.translate(-rect.x, -rect.y);
+      drawEnhancedLandmarks(point.landmarks, point.worldLandmarks, false, ctx, result.canvasWidth, result.canvasHeight, 0, 0);
+      ctx.restore();
+    }
+
+    function summarizeResult(result) {
+      const { context } = result;
+      const calibration = context.calibration;
+      const calibratedSpeed = calibration && result.range &&
+        calibration.startSec >= result.range.startSec && calibration.endSec <= result.range.endSec + .001
+        ? calculateCalibratedSpeed(calibration) : null;
+      return createReportSummary({
+        analysisData: result.frames,
+        analysisPlane: context.plane,
+        patientId: context.patientId,
+        sessionId: context.sessionId,
+        captureMode: context.captureMode,
+        sessionTimestamp: context.timestamp,
+        totalProcessedFrames: result.processedFrames,
+        stepCount: result.events.length,
+        gaitEvents: result.events,
+        kneePeaks: result.kneePeaks,
+        calibratedSpeed
+      });
+    }
+
+    function buildResultRecord(result) {
+      const { context, summary } = result;
+      return buildSessionRecord({
+        patientId: context.patientId, analysisPlane: context.plane, captureMode: context.captureMode,
+        analysisData: result.frames, gaitEvents: result.events, stepCount: result.events.length,
+        analysisFrameCount: result.processedFrames, sessionTimestamp: context.timestamp, sessionId: context.sessionId,
+        conditions: context.conditions, summary, completion: result.completion, speedPolicyLabel: summary.speedPolicyLabel,
+        videoStartSec: result.url ? result.videoStartSec : null
+      });
+    }
+
+    function persistResult(result, { update = false } = {}) {
+      if (!result.context.persist || (update && !result.storageId)) return Promise.resolve();
+      const record = buildResultRecord(result);
+      saveState = '端末内に保存中…';
+      syncWorkflowUi();
+      const save = async () => {
+        try {
+          result.storageId = update ? await sessionStorage.updateSession(record) : await saveSession(record);
+          if (completedResult === result) saveState = 'このブラウザに保存済み';
+        } catch (error) {
+          console.error('[Storage] Save failed:', error);
+          if (completedResult === result) saveState = update
+            ? '修正を履歴に保存できません。画面の結果は出力できます。'
+            : '端末内に保存できません。CSV・PDFは出力できます。';
+        } finally { if (completedResult === result) syncWorkflowUi(); }
+      };
+      pendingPersistence = pendingPersistence.then(save);
+      return pendingPersistence;
+    }
+
+    async function completeAnalysis({ reason, endSec } = {}) {
+      if (!isAnalyzing || !currentSession) return;
+      if (analysisVideoRange) {
+        if (Number.isFinite(endSec)) analysisVideoRange = {
+          ...analysisVideoRange, endSec: Math.min(analysisVideoRange.endSec, endSec)
+        };
+        else if (reason !== 'ended') recordVideoAnalysisStopTime();
+      }
+      if (analysisData.length > 0) {
+        const result = {
+          context: currentSession,
+          frames: analysisData,
+          automaticFrames: analysisData,
+          events: gaitEvents.slice(),
+          automaticEvents: gaitEvents.slice(),
+          kneePeaks: kneePeakTracker.getSummary(),
+          automaticPeaks: kneePeakTracker.getSummary(),
+          url: currentSession.captureMode === 'video' ? videoFileUrl : null,
+          videoBlob: currentSession.captureMode === 'video' ? videoFileBlob : null,
+          range: analysisVideoRange ? { ...analysisVideoRange } : null,
+          mpStart: analysisStartMpTimestamp,
+          processedFrames: analysisFrameCount,
+          videoStartSec: analysisVideoStartMs / 1000,
+          canvasWidth: analysisCanvasWidth, canvasHeight: analysisCanvasHeight,
+          videoWidth: analysisVideoWidth, videoHeight: analysisVideoHeight,
+          maxGapMs: Math.min(450, Math.max(110, 2500 / Math.max(1, estimateAnalysisFrameRate()))),
+          completion: reason === 'ended' || (currentSession.captureMode === 'camera' && reason === 'stopped') ? 'complete' : 'partial',
+          storageId: null
+        };
+        result.summary = summarizeResult(result);
+        completedResult = result;
+        saveState = currentSession.persist ? '保存を準備中…' : '今回は端末内に保存しません';
+      } else {
+        saveState = '有効な骨格データがありません。全身が映る区間を選んでください。';
+      }
+      stopAllProcessing();
+      if (!completedResult) {
+        return;
+      }
+      await persistResult(completedResult);
+    }
+
+    async function correctContact(action, timeSec) {
+      const result = completedResult;
+      if (!result?.url || !Number.isFinite(result.mpStart) || correctionPending) return '修正できる解析結果がありません。';
+      const events = action === 'reset' ? result.automaticEvents.slice() : fixFootContact(result.events, {
+        action, timestamp: Math.round(result.mpStart + (timeSec - result.videoStartSec) * 1000),
+        minTime: Math.ceil(result.mpStart + result.frames[0].elapsedMs),
+        maxTime: Math.floor(result.mpStart + result.frames.at(-1).elapsedMs)
+      });
+      if (!events) return 'その時刻には修正できる接地がありません。解析データがある位置を選んでください。';
+      correctionPending = true;
+      syncWorkflowUi();
+      try {
+        const { analysisData: updatedFrames, kneePeaks } = action === 'reset'
+          ? { analysisData: result.automaticFrames, kneePeaks: result.automaticPeaks }
+          : recomputeGaitMetrics(result.automaticFrames, events, result.context.plane);
+        result.events = gaitEvents = events;
+        result.frames = analysisData = updatedFrames;
+        result.kneePeaks = kneePeaks;
+        stepCount = events.length;
+        result.summary = summarizeResult(result);
+        resultReview.update(result);
+        await pendingPersistence;
+        await persistResult(result, { update: true });
+        return action === 'reset' ? '自動検出結果に戻しました。' : '接地イベントと歩行指標を更新しました。';
+      } finally { correctionPending = false; syncWorkflowUi(); }
     }
 
     async function startAnalysis() {
@@ -2038,19 +2197,29 @@
         + ' ended=' + videoElement.ended
         + ' paused=' + videoElement.paused
         + ' currentTime=' + videoElement.currentTime.toFixed(4)
-        + ' lastAnalysisMpTimestamp=' + lastAnalysisMpTimestamp.toFixed(1)
         + ' lastDetectForVideoTimestamp=' + lastDetectForVideoTimestamp.toFixed(1)
         + ' mpTimestampOffset=' + mpTimestampOffset.toFixed(1));
-      if (isStartingAnalysis) {
+      if (isStartingAnalysis || isCameraStarting || isLoadingVideo || isGeneratingAnalyzedPreview) {
         return false;
       }
       if (isAnalyzing) {
         return true;
       }
 
+      const requestedRange = getSelectedVideoRange();
+      if (videoFileUrl && (!requestedRange || !captureSetup.getCalibration().valid)) {
+        showNotification('撮影・区間設定の入力を確認してください。', 'warning');
+        captureSetup.open();
+        return false;
+      }
+      const selectedRange = videoFileUrl ? normalizeVideoRange(requestedRange, videoElement.duration) : null;
+      if (videoFileUrl && !selectedRange) {
+        showNotification('解析の終了位置を開始位置より後に設定してください。', 'warning');
+        return false;
+      }
+
       isStartingAnalysis = true;
       try {
-        resetAnalysisOutputButtons();
 
         if (!poseLandmarker) {
           showNotification('MediaPipeが初期化されていません', 'error');
@@ -2074,7 +2243,7 @@
         // プレビューが既に detectForVideo を await 中の場合はその完了を待つ必要がある。
         // isPreviewDetecting が true のまま startAnalysis が先に detectForVideo を
         // 呼ぶと MediaPipe に同時2本の推論が走り結果が混在する（特に GPU バックエンド）。
-        // 最大 300ms 待機し、それでも解決しない場合は強行する（ユーザー操作を止めない）。
+        // 最大300ms待つ。処理が重なりそうなら解析の開始を見送り、再操作を案内する。
         if (isPreviewDetecting) {
           dbgLog('[startAnalysis] waiting for preview detectForVideo to finish...');
           const waitStart = Date.now();
@@ -2084,103 +2253,33 @@
           dbgLog('[startAnalysis] preview detect wait done. isPreviewDetecting=' + isPreviewDetecting);
         }
 
-        // ── onended ハンドラーをクリア ──────────────────────────────────────────
-        // 解析開始のたびに onended を明示的にクリアする。
-        // renderAnalyzedVideoBlob の finally で onended が再登録される場合があり、
-        // 古いハンドラーが残ったまま新しい解析を開始すると、動画終了時に
-        // 旧ハンドラーと新ハンドラーが二重で動作するリスクがある。
-        // startAnalysis() の末尾で scheduleNext() が呼ばれた後、
-        // 新しい onended は動画終端時に正しく finalizeSession() を呼ぶ。
-        // ここでは一旦クリアのみ行い、実際の再登録は解析ループ開始直後に行う。
-        if (videoFileUrl && videoElement) {
-          videoElement.onended = null;
-          dbgLog('[startAnalysis] onended cleared before starting new analysis');
+        if (isPreviewDetecting) {
+          showNotification('プレビューの処理が完了してから解析を開始してください。', 'warning');
+          return false;
         }
 
-      // For video files: seek to start and confirm playback has started.
-      //
-      // ── なぜ pause()→kick-play パターンを廃止したか ────────────────────────
-      // 旧実装は startVideoPlaybackForAnalysis() で 'playing' を待った後に
-      // videoElement.pause() し、セットアップ後に再度 play()（kick play）していた。
-      // この「2回目の play()」が iOS Safari で NotAllowedError になる根本原因だった：
-      //   - await を挟むとユーザージェスチャーコンテキストが消失する
-      //   - ジェスチャーコンテキストなしの play() は iOS Safari で拒否される
-      //   - requestVideoFrameCallback が永遠に発火せず analysisData=0 になる
-      //
-      // 新実装:
-      //   1. startVideoPlaybackForAnalysis() がシークして 'playing' を待つ
-      //   2. pause() しない — 動画はセットアップ中も再生し続ける
-      //   3. mpTimestampOffset をセットアップ中に進んだ currentTime を差し引いて計算
-      //      → MediaPipe の単調増加要件を保証
-      //   4. scheduleNext() が再生中の動画に rVFC を登録 → 次フレームで即コールバック
-      //      → kick play 不要
-        if (videoFileUrl) {
+        if (selectedRange) {
+          videoElement.onended = null;
           try {
             ({ videoEpochBaseMs } = await startVideoPlaybackForAnalysis({
               videoElement,
-              logger: console,
-              now: () => Date.now()
+              startSec: selectedRange.startSec
             }));
-          } catch (e) {
-            console.error('[startAnalysis] startVideoPlaybackForAnalysis failed:', e);
-            showNotification('動画の再生に失敗しました', 'error');
+          } catch (error) {
+            console.warn('[Analysis] playback did not start:', error);
+            showNotification('動画を再生できませんでした。もう一度お試しください。', 'error');
             return false;
           }
-          // Do NOT pause here. Video is now playing; setup runs while frames flow.
-          // The rVFC registered by scheduleNext() below will catch the next frame.
-          dbgLog('[startAnalysis] video playback started. currentTime=' + videoElement.currentTime.toFixed(4)
-            + ' ended=' + videoElement.ended + ' paused=' + videoElement.paused
-            + ' readyState=' + videoElement.readyState);
+          mpTimestampOffset = getAnalysisTimestampOffset(videoElement.currentTime * 1000, lastDetectForVideoTimestamp);
         } else {
           videoEpochBaseMs = null;
-        }
-
-      // For video mode: ensure MediaPipe receives a monotonically increasing
-      // timestamp. After seeking back to 0, currentTime resets which would
-      // produce a timestamp smaller than the last one used by detectForVideo()
-      // in a previous analysis run.
-      // We compute an offset so that (currentTime * 1000 + offset) starts at
-      // at least (highestPreviousTimestamp + 1000ms).
-      //
-      // Key change: because we no longer pause the video, currentTime may have
-      // already advanced a few ms during setup. We subtract it so the first
-      // processed frame lands near highestPreviousTimestamp + 1000, not at some
-      // arbitrary later value. This guarantees the monotonicity requirement
-      // regardless of how much time the JS setup code takes.
-      //
-      // NOTE: We intentionally use only lastAnalysisMpTimestamp here, NOT
-      // lastDetectForVideoTimestamp. The preview loop also updates
-      // lastDetectForVideoTimestamp continuously while the video is being
-      // previewed (after analysis finishes). Its value can be much larger than
-      // the actual analysis endpoint (e.g., the user scrubs ahead in preview)
-      // and would produce an unnecessarily large offset that still satisfies
-      // MediaPipe's monotonicity requirement but wastes the timestamp space.
-      // lastAnalysisMpTimestamp is updated only by the analysis loop itself and
-      // accurately represents the highest timestamp seen by detectForVideo during
-      // analysis — exactly what we need for the offset calculation.
-        if (videoFileUrl) {
-          const prevAnalysisTimestamp = lastAnalysisMpTimestamp;
-          const currentTimeMs = videoElement.currentTime * 1000;
-          if (prevAnalysisTimestamp > 0) {
-            // offset = prevAnalysis + 1000 - currentTime_now
-            // so that: currentTime * 1000 + offset ≥ prevAnalysis + 1000
-            mpTimestampOffset = prevAnalysisTimestamp + 1000 - currentTimeMs;
-          } else if (lastDetectForVideoTimestamp > 0) {
-            // No previous analysis run, but preview loop ran (first analysis after preview).
-            // Use lastDetectForVideoTimestamp only as a fallback to ensure monotonicity.
-            mpTimestampOffset = lastDetectForVideoTimestamp + 1000 - currentTimeMs;
-          } else if (currentTimeMs > 0) {
-            // First run, video has already advanced slightly; natural timestamp is fine.
-            mpTimestampOffset = 0;
-          }
-          // else: first run with no prior detectForVideo calls, offset stays at 0
-          console.log('[startAnalysis] mpTimestampOffset=' + mpTimestampOffset.toFixed(1)
-            + ' lastAnalysisMpTimestamp=' + lastAnalysisMpTimestamp.toFixed(1)
-            + ' lastDetectForVideoTimestamp=' + lastDetectForVideoTimestamp.toFixed(1)
-            + ' currentTimeMs=' + currentTimeMs.toFixed(1));
-        } else {
           mpTimestampOffset = 0;
+          cameraTimestampOffset += getAnalysisTimestampOffset(
+            Math.floor(performance.now() + cameraTimestampOffset), lastDetectForVideoTimestamp);
         }
+        analysisVideoRange = selectedRange;
+        sourceFrameRateSampler = createSourceFrameRateSampler();
+        resetAnalysisOutputButtons();
 
         // ── 解析開始直前にcanvasサイズを動画に合わせて確定させる ───────────────
         // isAnalyzing = true にする前に必ず呼ぶこと！
@@ -2279,13 +2378,20 @@
         }));
         // createStartedAnalysisState に含まれない変数を明示的にリセット
         kneePeakTracker = new KneePeakTracker();
-        // Bug#7修正: セッションIDを解析開始時に1回だけ生成してキャッシュ。
-        // DB保存（buildSessionRecord）とレポート表示（createReportSummary）の
-        // 両方に同じIDを渡すことで「DBとレポートでIDが異なる」バグを解消する。
-        currentSessionId = buildSessionId({
-          patientId,
-          sessionTimestamp: analysisStartEpochMs || Date.now()
+        completedResult = null;
+        resultReview.close();
+        saveState = '';
+        currentSession = makeSessionContext({
+          sessionId: buildSessionId({ patientId, sessionTimestamp: analysisStartEpochMs }),
+          patientId, plane: analysisPlane, timestamp: analysisStartEpochMs,
+          captureMode: selectedRange ? 'video' : 'camera',
+          conditions: captureSetup.getConditions(),
+          calibration: selectedRange ? captureSetup.getCalibration().value : null,
+          persist: captureSetup.shouldPersist()
         });
+        chartController.resetCharts({ notify: false });
+        syncWorkflowUi();
+        refreshAnalysisProgress();
         analysisVideoStartMs = 0;
         analysisVideoWidth = 0;
         analysisVideoHeight = 0;
@@ -2380,7 +2486,7 @@
               + ' currentTime=' + videoElement.currentTime?.toFixed(4)
               + ' skipCount=' + preDraw_skipCount);
             showNotification('動画の再生が開始できませんでした。もう一度お試しください。', 'error');
-            stopAllProcessing();
+            void completeAnalysis({ reason: 'error' });
           }, STUCK_TIMEOUT_MS);
         }
         const clearStuckTimer = () => {
@@ -2434,13 +2540,27 @@
           }));
         };
 
-        async function processFrame() {
+        const activeAnalysisData = analysisData;
+        const finishVideoAnalysis = () => {
+          clearStuckTimer();
+          void completeAnalysis({ reason: 'ended', endSec: selectedRange.endSec });
+        };
+
+        async function processFrame(_, metadata) {
         try {
           // Guard: if analysis was stopped between the time this frame was
           // scheduled and now, bail out immediately without scheduling the next frame.
-          if (!isAnalyzing) {
+          if (!isAnalyzing || analysisData !== activeAnalysisData) return;
+          const videoTime = metadata?.mediaTime ?? videoElement.currentTime;
+          if (selectedRange && videoTime >= selectedRange.endSec) {
+            finishVideoAnalysis();
             return;
           }
+          if (selectedRange && videoTime + .001 < selectedRange.startSec) {
+            scheduleNext();
+            return;
+          }
+          sourceFrameRateSampler.add(metadata);
 
           // ── 並行実行防止ガード ─────────────────────────────────────────────────
           // detectForVideo は await で 50〜200ms かかるが、その間にも rVFC / rAF が
@@ -2502,7 +2622,7 @@
                 clearStuckTimer();
                 console.warn('[Analysis] video.ended detected in processFrame'
                   + ' (frameCount=' + frameCount + ') — stopping as safety net');
-                stopAllProcessing();
+                finishVideoAnalysis();
                 return;
               }
               // paused=true かつ frameCount=0 が一定回数以上続く場合は強制停止
@@ -2513,7 +2633,7 @@
                 console.error('[Analysis] paused=true persists for ' + preDraw_skipCount
                   + ' frames with frameCount=0 — aborting analysis');
                 showNotification('動画の再生が開始できませんでした。もう一度お試しください。', 'error');
-                stopAllProcessing();
+                void completeAnalysis({ reason: 'error' });
                 return;
               }
               scheduleNext();
@@ -2542,13 +2662,13 @@
           // rVFC 環境では video が paused されているので pre-draw 取得と同値だが、
           // rAF フォールバック環境では clearRect + drawImage の実行中に
           // video.currentTime が進む可能性があるため post-draw 取得が正確。
-          const detectTimestamp = getCurrentMediaPipeTimestamp();
+          const detectTimestamp = getCurrentMediaPipeTimestamp(videoTime);
 
           // ── ステージ4: Post-draw タイムスタンプ単調性チェック ──────────────────
           // detectTimestamp <= lastMpTimestamp の場合は同じフレームを再処理しない。
           // このチェックを drawImage 後に行うことで、mpTimestamp（pre-draw）と
           // lastMpTimestamp（前回の detectTimestamp）の非対称比較を避ける。
-          if (shouldSkipPostDraw({
+          if (detectTimestamp <= lastDetectForVideoTimestamp || shouldSkipPostDraw({
             isVideoMode: !!videoFileUrl,
             detectTimestamp,
             lastMpTimestamp
@@ -2567,10 +2687,6 @@
             ? detectTimestamp
             : prevAnalysisStartMpTimestamp;
           lastMpTimestamp = detectTimestamp;
-          // Mirror to outer scope so startAnalysis can calculate mpTimestampOffset
-          // on the next run without relying on videoElement.currentTime (which will
-          // already be 0 after the seek).
-          lastAnalysisMpTimestamp = lastMpTimestamp;
 
           // On the very first analysed frame, record the video's absolute currentTime
           // and video dimensions so the export pipeline can use the same time base
@@ -2602,7 +2718,7 @@
 
           // canvasElement（固定フレーム）を渡して推論 → ランドマークと映像が常に一致
           // Record the timestamp so subsequent runs maintain monotonicity.
-          lastDetectForVideoTimestamp = Math.max(lastDetectForVideoTimestamp, detectTimestamp);
+          lastDetectForVideoTimestamp = detectTimestamp;
           isProcessingFrame = true;
           let results;
           try {
@@ -2612,9 +2728,7 @@
           }
 
           // await 完了後に解析が停止されていた場合は後処理をスキップ
-          if (!isAnalyzing) {
-            return;
-          }
+          if (!isAnalyzing || analysisData !== activeAnalysisData) return;
 
           if (results.landmarks && results.landmarks.length > 0) {
             const landmarks = results.landmarks[0];
@@ -2623,7 +2737,7 @@
             // ── Layer 1: ランドマーク品質スコアを計算 ──────────────────────────
             // 必須関節（両肩・両股・両膝・両踵）の visibility 平均値。
             // 0.0〜1.0 のスコアで、高いほど検出が安定している。
-            const landmarkQuality = calcLandmarkQuality(landmarks);
+            const landmarkQuality = calcLandmarkQuality(landmarks, analysisPlane);
             const isHighQuality = landmarkQuality >= QUALITY_THRESHOLD_HIGH;
             const isMidQuality  = landmarkQuality >= QUALITY_THRESHOLD_LOW;
 
@@ -2715,22 +2829,6 @@
             // StableGate（連続高品質要件）は廃止：矢状面動画では visibility が低く
             // 高品質フレームが連続しないため、そのまま詰まる問題を引き起こしていた。
             if (!warmupComplete) {
-              const angles0 = (analysisPlane === 'sagittal' && worldLandmarks)
-                ? calcJointAngles(worldLandmarks) : null;
-              const trunkAngle0 = worldLandmarks ? calcTrunkAngle(worldLandmarks, analysisPlane) : 0;
-              const pelvicTilt0 = worldLandmarks ? calcPelvicTilt(worldLandmarks, analysisPlane) : 0;
-              // EMAを実測値で直接初期化（ウォームアップ遅延ゼロ）
-              if (angles0) {
-                emaValues.leftKnee   = angles0.leftKnee;
-                emaValues.rightKnee  = angles0.rightKnee;
-                emaValues.leftHip    = angles0.leftHip;
-                emaValues.rightHip   = angles0.rightHip;
-                emaValues.leftAnkle  = angles0.leftAnkle;
-                emaValues.rightAnkle = angles0.rightAnkle;
-              }
-              emaValues.trunk  = trunkAngle0;
-              emaValues.pelvis = pelvicTilt0;
-              emaValues.speed  = 0;
               prevLandmarks      = landmarks;
               prevWorldLandmarks = worldLandmarks;
               prevTimestamp      = detectTimestamp;
@@ -2757,17 +2855,6 @@
               ? Math.min(0.95, 1 - Math.pow(1 - EMA_DISPLAY_BASE_ALPHA, deltaT / EMA_DISPLAY_BASE_DT))
               : EMA_DISPLAY_BASE_ALPHA;
             // 前額面では関節角度を計算しない（カメラが正面向きのため矢状面角度は無意味）
-            const angles = (analysisPlane === 'sagittal' && worldLandmarks)
-              ? calcJointAngles(worldLandmarks)
-              : null;
-            const trunkAngle = worldLandmarks ? calcTrunkAngle(worldLandmarks, analysisPlane) : 0;
-            const pelvicTilt = worldLandmarks ? calcPelvicTilt(worldLandmarks, analysisPlane) : 0;
-            const speed = (prevWorldLandmarks && worldLandmarks && deltaT > 0)
-              ? calcWalkingSpeed(worldLandmarks, prevWorldLandmarks, deltaT)
-              : 0;
-
-            // Use MediaPipe/video time axis for gait event timing (independent of playbackRate)
-            // State‑machine ベース: 左右独立タイマーで LEFT/RIGHT を独立して検出
             const gaitDetection = detectGaitEvent({
               landmarks,
               prevLandmarks,
@@ -2807,71 +2894,14 @@
               gaitEvents.push(gaitDetection.event);
             }
 
-            // 膝関節ピーク追跡: 毎フレームの生角度をトラッカーへ渡す（矢状面のみ有効）
-            if (analysisPlane === 'sagittal' && angles) {
+            const { angles, emaValues: updatedMetrics, symmetry: kneeSymmetry } = buildFrameMetrics({
+              plane: analysisPlane, worldLandmarks, landmarks, gaitEvents, timestamp: detectTimestamp,
+              previous: emaValues, alpha: displayEmaAlpha
+            });
+            emaValues = updatedMetrics;
+            if (analysisPlane === 'sagittal' && isHighQuality && angles) {
               kneePeakTracker.update(angles.leftKnee, angles.rightKnee, gaitDetection.event);
             }
-
-            // デバッグ: ケイデンス検出の詳細ログ（10フレームごと、またはイベント検出時）
-            if (frameCount <= ANALYSIS_WARMUP_FRAMES + 3
-                || frameCount % 10 === 0 || gaitDetection.event) {
-              const wLH = worldLandmarks?.[29]; // LEFT_HEEL (world)
-              const wRH = worldLandmarks?.[30]; // RIGHT_HEEL (world)
-              const _wlStr = `wL=${wLH?.y?.toFixed(3)??'n/a'} wR=${wRH?.y?.toFixed(3)??'n/a'}`;
-              const _stStr = `LS=${leftHeelState} RS=${rightHeelState}`;
-              const _pkStr = `lPk=${leftSwingPeak?.toFixed(3)??'null'} rPk=${rightSwingPeak?.toFixed(3)??'null'}`;
-              const _evStr = `lE=${leftEventCount} rE=${rightEventCount} lDn=${leftHadDownPhase} rDn=${rightHadDownPhase}`;
-              const _emStr = `emL=${emaLeftHeelY?.toFixed(3)??'null'} emR=${emaRightHeelY?.toFixed(3)??'null'}`;
-              const _dtStr = gaitDetection.event ? `DETECT:${gaitDetection.event.type}` : '';
-              console.log(`[GAIT] f=${frameCount} ts=${(detectTimestamp/1000).toFixed(2)} ${_wlStr} | ${_stStr} | ${_pkStr} | ${_evStr} | ${_emStr} | evts=${gaitEvents.length} ${_dtStr}`);
-            }
-
-            const cadence = calculateCadenceFromEvents({
-              gaitEvents,
-              mpTimestamp: detectTimestamp
-            });
-
-            // EMA 更新（ウォームアップ完了後の通常フレーム）
-            if (angles && prevTimestamp !== null) {
-              emaValues.leftKnee   = ema(emaValues.leftKnee,   angles.leftKnee,   displayEmaAlpha);
-              emaValues.rightKnee  = ema(emaValues.rightKnee,  angles.rightKnee,  displayEmaAlpha);
-              emaValues.leftHip    = ema(emaValues.leftHip,    angles.leftHip,    displayEmaAlpha);
-              emaValues.rightHip   = ema(emaValues.rightHip,   angles.rightHip,   displayEmaAlpha);
-              emaValues.leftAnkle  = ema(emaValues.leftAnkle,  angles.leftAnkle,  displayEmaAlpha);
-              emaValues.rightAnkle = ema(emaValues.rightAnkle, angles.rightAnkle, displayEmaAlpha);
-            }
-            if (prevTimestamp !== null) {
-              // Bug#8修正: worldLandmarks または prevWorldLandmarks が null のフレームは
-              // speed = 0 になるが、これは「計測不能」であり EMA に混入させてはいけない。
-              // trunk/pelvis（Bug#6）と同様に worldLandmarks && prevWorldLandmarks の
-              // 存在チェックでガードする。
-              // 速度EMAの初期ラグ対策: 最初の有効速度フレームで直接シード（EMA=0スタートを回避）
-              if (worldLandmarks && prevWorldLandmarks) {
-                emaValues.speed = (emaValues.speed === 0 && speed > 0)
-                  ? speed
-                  : ema(emaValues.speed, speed, displayEmaAlpha);
-              }
-              // Bug#6修正: worldLandmarks が null のフレームは trunkAngle/pelvicTilt = 0 になるが、
-              // これは「計測不能」であり EMA に混入させてはいけない。
-              // angles 同様に worldLandmarks の存在チェックでガードする。
-              if (worldLandmarks) {
-                emaValues.trunk  = ema(emaValues.trunk,  trunkAngle, displayEmaAlpha);
-                emaValues.pelvis = ema(emaValues.pelvis, pelvicTilt, displayEmaAlpha);
-              }
-              if (cadence > 0) {
-                emaValues.cadence = (emaValues.cadence === 0)
-                  ? cadence
-                  : ema(emaValues.cadence, cadence, displayEmaAlpha);
-              }
-            }
-
-            // 対称性: 前額面はステップ対称性（歩行イベントベース）、矢状面は膝角度ベース
-            // 前額面でgaitEventsがない場合は null（未計算）を返す。
-            // calcStepSymmetry はイベントなしで100を返すが、これは「測定不能」であり
-            // デフォルト値が analysisData やチャートに混入するのを防ぐ。
-            const kneeSymmetry = (analysisPlane === 'sagittal' && angles)
-              ? calcSymmetryIndex(angles.leftKnee, angles.rightKnee)
-              : (gaitEvents.length >= 4 ? calcStepSymmetry(gaitEvents) : null);
 
             // ── Layer 3: データ追加判定 ────────────────────────────────────────────
             // 高品質フレームのみ analysisData に追加（中品質はチャートのみ更新）
@@ -2905,14 +2935,6 @@
               chartController.updateCharts(previewPoint);
             }
 
-            // prevLandmarks / prevWorldLandmarks / prevTimestamp は
-            // 中品質以上のフレームで一括更新する。
-            // これらは三つセットで更新しないと calcWalkingSpeed の deltaT と
-            // prevWorldLandmarks がフレームのズレを起こし、速度計算が不正確になる。
-            // （例: A=HQ→B=MQ→C=HQ の場合、prevTimestamp が A のまま B での
-            // prevWorldLandmarks=B が設定されると、C の deltaT=A→C なのに
-            // 変位 B→C を使ってしまい速度が過大推定される）
-            // EMA alpha は displayEmaAlpha の FPS 適応補正で正確性を保つため問題ない。
             prevLandmarks = landmarks;
             prevWorldLandmarks = worldLandmarks;
             prevTimestamp = detectTimestamp;
@@ -2931,95 +2953,25 @@
         }
         }
 
-        // ── 解析用 onended ハンドラーを scheduleNext() より前に登録 ─────────────
-        // onended を先に登録することで、scheduleNext() 直後に動画が終了しても
-        // finalizeSession() が確実に呼ばれる（競合ウィンドウを最小化）。
-        // startAnalysis() の先頭で onended=null にクリア済みのため必ずここで再登録する。
-        if (videoFileUrl && videoElement) {
-          videoElement.onended = async () => {
-            clearStuckTimer(); // onended が発火した = 動画は再生された
-            dbgLog('[onended-analysis] fired! isAnalyzing=' + isAnalyzing
-              + ' analysisData=' + analysisData.length
-              + ' analysisFrameCount=' + analysisFrameCount);
-            videoElement.onended = null;
-            if (isAnalyzing) {
-              await finalizeSession();
-              stopAllProcessing();
-              if (videoFileUrl && analysisData.length > 0) {
-                showNotification('解析完了！', 'success');
-                if (deviceMode === 'phone') {
-                  setTimeout(async () => {
-                    dbgLog('[AutoPreview] 200ms setTimeout fired (startAnalysis handler). phoneFlowView=' + phoneFlowView);
-                    try {
-                      await ensureAnalyzedPreviewReady({ notify: false });
-                      dbgLog('[AutoPreview] SUCCESS (startAnalysis handler)');
-                      showNotification('解析プレビューを表示しました。下にスクロールして確認できます。', 'success');
-                    } catch (e) {
-                      dbgLog('[AutoPreview] FAILED (startAnalysis handler): code=' + e?.code + ' msg=' + e?.message);
-                      console.warn('[AutoPreview] 自動プレビュー生成に失敗', e);
-                    }
-                  }, 200);
-                }
-              } else if (videoFileUrl && analysisData.length === 0) {
-                console.warn('[onended-analysis] analysisData=0! analysisFrameCount=' + analysisFrameCount
-                  + ' | causes: rVFC never fired / all frames skipped by preDraw gate / all landmarks below quality threshold');
-                showNotification('解析データが取得できませんでした。動画に人物が映っているか確認してください。', 'warning');
-              }
-            }
-          };
-          dbgLog('[startAnalysis] onended registered');
+        if (selectedRange) {
+          videoElement.onended = finishVideoAnalysis;
         }
-
-        // ── rVFC / rAF コールバックを登録 ────────────────────────────────────
-        // onended を先に登録した後に scheduleNext() を呼ぶことで、
-        // 極短い動画でも onended → finalizeSession() の順が保証される。
-        console.log('[startAnalysis] scheduleNext() — paused=' + videoElement.paused
-          + ' ended=' + videoElement.ended
-          + ' currentTime=' + videoElement.currentTime.toFixed(4));
-
-        // ── 超短い動画の対処: ended=true のまま scheduleNext() に到達した場合 ──
-        // startVideoPlaybackForAnalysis() で 'ended' イベントが 'playing' より先に
-        // 発火した場合（ended=true で return する）、videoElement.onended が
-        // 既にここで発火済みの可能性がある（同期ハンドラーなら発火している）。
-        // しかし非同期のブラウザイベントキューの関係で onended が「まだ発火していない」
-        // こともあり得る。
-        // ended=true && !isAnalyzing の場合（onended が発火済み）: scheduleNext 不要。
-        // ended=true && isAnalyzing の場合（onended がまだ発火していない）:
-        //   rVFC 環境では ended 動画への rVFC は永久に発火しない → scheduleNext 無意味。
-        //   rAF 環境では scheduleNext → processFrame → preDraw.ended → stopAllProcessing と
-        //   なるが、それより先に次のイベントループで onended が発火する可能性が高い。
-        //   いずれにせよ scheduleNext() を呼ぶより直接処理した方が確実。
-        // → ended=true の場合は scheduleNext() をスキップし、
-        //   次のマイクロタスクで onended の発火を待つ。
-        //   onended が発火していれば isAnalyzing=false なので何もしない。
-        //   発火していなければ setTimeout(0) 後に手動でトリガーする。
-        if (videoFileUrl && videoElement.ended) {
-          console.warn('[startAnalysis] video.ended=true at scheduleNext time'
-            + ' — skipping scheduleNext(), will fire onended manually if needed');
-          setTimeout(() => {
-            if (isAnalyzing && videoElement && videoElement.onended) {
-              console.warn('[startAnalysis] manually triggering onended for ended video');
-              const handler = videoElement.onended;
-              videoElement.onended = null;
-              handler.call(videoElement, new Event('ended'));
-            } else {
-              dbgLog('[startAnalysis] ended video: onended already fired or analysis stopped');
-            }
-          }, 0);
-        } else {
-          scheduleNext();
-        }
-
-        if (videoFileUrl && videoElement.paused && !videoElement.ended) {
-          console.warn('[startAnalysis] video paused (not ended) at scheduleNext():'
-            + ' paused=' + videoElement.paused
-            + ' — stuckTimer will force-stop in ' + STUCK_TIMEOUT_MS + 'ms if no frame arrives');
-        }
+        if (selectedRange && videoElement.ended) finishVideoAnalysis();
+        else scheduleNext();
 
         return true;
       } finally {
         isStartingAnalysis = false;
+        syncWorkflowUi();
       }
+    }
+
+    function recordVideoAnalysisStopTime() {
+      if (!analysisVideoRange) return;
+      const currentSec = videoElement.currentTime;
+      const lastSampleSec = (analysisVideoStartMs + (analysisData.at(-1)?.elapsedMs ?? 0)) / 1000;
+      const endSec = Math.min(analysisVideoRange.endSec, Math.max(lastSampleSec + 1 / 30, currentSec));
+      if (endSec > analysisVideoRange.startSec) analysisVideoRange = { ...analysisVideoRange, endSec };
     }
 
     function stopAllProcessing() {
@@ -3081,6 +3033,7 @@
       }
 
       chartController.pauseCharts();
+      refreshAnalysisProgress();
       const postStopPlan = getPostAnalysisStopPlan({
         hasStream: !!videoElement.srcObject,
         // videoElement.src はブラウザの属性で一時的に空になる場合があるため
@@ -3106,6 +3059,7 @@
         // が発生する。ビデオファイルモードでは解析終了後に動画は一時停止しており
         // プレビューループは不要。
         if (postStopPlan.restartPreview) {
+          setRecordButtonForCameraMode(workflowEl('btn-record'));
           startCameraPreview();
         }
       }
@@ -3119,112 +3073,108 @@
       });
       // UI の同期を必ず行い、phone モードのボタン状態も更新する
       syncPhoneQuickActions();
+      syncOrientationWarning();
     }
 
     async function startRecording() {
+      if (mediaRecorder || isRecording) return;
+      if (!isAnalyzing && !await startAnalysis()) return;
+      const context = currentSession;
+      if (!isAnalyzing || !context || !videoElement.srcObject) return;
 
+      const recordBtn = document.getElementById('btn-record');
+      const recordingInfo = document.getElementById('recording-info');
+      const stopInfo = () => {
+        clearInterval(recordingInterval);
+        recordingInterval = null;
+        recordingInfo.style.display = 'none';
+      };
+      const useAnalysisOnly = () => {
+        setRecordButtonForActiveAnalysis(recordBtn);
+        showNotification('このブラウザではカメラ映像を録画できません。数値の解析は続けられます。', 'warning');
+      };
+
+      if (typeof canvasElement.captureStream !== 'function' || typeof MediaRecorder !== 'function' ||
+          !canvasElement.width || !canvasElement.height) {
+        useAnalysisOnly();
+        return;
+      }
+
+      let stream;
       try {
-        // Start analysis if not already running
-        if (!isAnalyzing) {
-          const success = await startAnalysis();
-          if (success === false) {
-            showNotification('分析の開始に失敗しました', 'error');
-            return;
+        stream = canvasElement.captureStream(30);
+        const { mimeType, recorder } = createCanvasRecordingSession({
+          stream, MediaRecorderCtor: MediaRecorder, videoBitsPerSecond: 2500000
+        });
+        const chunks = [];
+        const finish = (failed = false) => {
+          if (mediaRecorder !== recorder) return;
+          clearTimeout(recordingStopTimeout);
+          recordingStopTimeout = null;
+          mediaRecorder = null;
+          recordingCaptureStream = null;
+          isRecording = false;
+          stopMediaStream(stream);
+          stopInfo();
+          if (!failed && chunks.length) {
+            recordingSession = context;
+            recordingMimeType = recorder.mimeType || mimeType;
+            recordedVideoBlob = new Blob(chunks, { type: recordingMimeType });
+            showSaveRecordingDialog();
+          } else if (isAnalyzing && currentSession === context) {
+            useAnalysisOnly();
           }
-
-          // Brief wait for first frame to render (SIMPLIFIED)
-          await new Promise(resolve => setTimeout(resolve, 500));
-        }
-
-        // Verify canvas has content
-        if (canvasElement.width === 0 || canvasElement.height === 0) {
-          showNotification('キャンバスが初期化されていません', 'error');
-          return;
-        }
-
-        // Capture from canvas
-        const stream = canvasElement.captureStream(30);
-
-        ({
-          mimeType: recordingMimeType,
-          recorder: mediaRecorder
-        } = createCanvasRecordingSession({
-          stream,
-          MediaRecorderCtor: MediaRecorder,
-          videoBitsPerSecond: 2500000
-        }));
-        recordedChunks = [];
-
-        mediaRecorder.ondataavailable = (event) => {
-          if (event.data.size > 0) {
-            recordedChunks.push(event.data);
-          }
+          syncPhoneStageActions();
         };
-
-        mediaRecorder.onstop = () => {
-          // Create blob and store temporarily
-          recordedVideoBlob = new Blob(recordedChunks, { type: recordingMimeType });
-          showSaveRecordingDialog();
-        };
-
-        mediaRecorder.start(100); // Collect data every 100ms
+        recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+        recorder.onstop = () => finish();
+        recorder.onerror = () => finish(true);
+        recorder.start(100);
+        mediaRecorder = recorder;
+        recordingCaptureStream = stream;
         isRecording = true;
-
-        // Show recording info
-        const recordingInfo = document.getElementById('recording-info');
+        const startedAt = Date.now();
         recordingInfo.style.display = 'inline';
-        let recordingStartTime = Date.now();
-        recordingInterval = setInterval(() => {
-          if (!isRecording) {
-            clearInterval(recordingInterval);
-            recordingInterval = null;
-            recordingInfo.style.display = 'none';
-            return;
-          }
-          const elapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
+        function updateRecordingInfo() {
           recordingInfo.textContent = formatRecordingInfoText({
-            elapsedSeconds: elapsed,
+            elapsedSeconds: Math.floor((Date.now() - startedAt) / 1000),
             pointCount: analysisData.length
           });
-        }, 1000);
-
-        // Update button UI
-        const recordBtn = document.getElementById('btn-record');
+        }
+        updateRecordingInfo();
+        recordingInterval = setInterval(updateRecordingInfo, 1000);
         setRecordButtonForActiveRecording(recordBtn);
-
       } catch (error) {
-        console.error('[Recording] Error:', error);
-        showNotification('録画エラー: ' + error.message, 'error');
+        stopMediaStream(stream);
+        console.warn('[Recording] Unable to start capture:', error);
+        useAnalysisOnly();
       }
     }
 
     function stopRecording() {
-      if (mediaRecorder && isRecording) {
-        mediaRecorder.stop();
-        isRecording = false;
-
-        // Clear recording info timer
-        if (recordingInterval) {
-          clearInterval(recordingInterval);
-          recordingInterval = null;
-        }
-        document.getElementById('recording-info').style.display = 'none';
-
-        // Stop analysis as well
-        if (isAnalyzing) {
-          stopAllProcessing();
-        }
-
-        // Update button UI (restore based on mode)
-        const recordBtn = document.getElementById('btn-record');
-        if (getAnalysisSourceMode() === 'video') {
-          setRecordButtonForVideoMode(recordBtn);
-        } else if (videoElement.srcObject) {
-          setRecordButtonForCameraMode(recordBtn);
-        } else {
-          disableRecordButton(recordBtn);
-        }
-
+      const recorder = mediaRecorder;
+      if (!recorder || !isRecording) return;
+      isRecording = false;
+      clearInterval(recordingInterval);
+      recordingInterval = null;
+      document.getElementById('recording-info').style.display = 'none';
+      const abandonCapture = () => {
+        if (mediaRecorder !== recorder) return;
+        clearTimeout(recordingStopTimeout);
+        recordingStopTimeout = null;
+        stopMediaStream(recordingCaptureStream);
+        recordingCaptureStream = null;
+        mediaRecorder = null;
+        syncPhoneStageActions();
+        showNotification('録画を保存できませんでした。解析結果は出力できます。', 'warning');
+      };
+      recordingStopTimeout = setTimeout(abandonCapture, 10000);
+      if (recorder.state === 'inactive') return;
+      try {
+        recorder.stop();
+      } catch (error) {
+        console.warn('[Recording] Unable to stop capture:', error);
+        abandonCapture();
       }
     }
 
@@ -3236,7 +3186,7 @@
         metadata: buildRecordingMetadata({
         recordedVideoBlob,
         recordingMimeType,
-        patientId
+        patientId: recordingSession?.patientId
         })
       });
     }
@@ -3247,8 +3197,9 @@
       downloadBlob({
         blob: recordedVideoBlob,
         filename: buildRecordingFilename({
-          patientId,
-          mimeType: recordingMimeType
+          patientId: recordingSession?.patientId,
+          mimeType: recordingMimeType,
+          date: new Date(recordingSession?.timestamp ?? Date.now())
         }),
         URLRef: URL,
         documentRef: document
@@ -3267,205 +3218,60 @@
       showNotification('録画を破棄しました', 'info');
     }
 
-    async function renderAnalyzedVideoBlob({ showStartMessage = true, onProgress = null } = {}) {
-      dbgLog('[renderAnalyzedVideoBlob] start videoFileUrl=' + (videoFileUrl ? 'YES' : 'null') + ' analysisData=' + analysisData.length + ' isGenerating=' + isGeneratingAnalyzedPreview);
-      if (!videoFileUrl) {
-        throw createAppError('NO_VIDEO_FILE', '動画ファイルがありません');
+    function cancelAnalyzedVideoGeneration() {
+      videoExportController?.abort();
+    }
+
+    async function renderAnalyzedVideoBlob({ mode = 'overlay', onProgress = null } = {}) {
+      if (!videoFileUrl || !videoFileBlob) {
+        throw createAppError('NO_VIDEO_FILE', '動画ファイルがありません。');
       }
-      if (analysisData.length === 0) {
-        throw createAppError('NO_ANALYSIS_DATA', '解析データがありません。まず動画を解析してください。');
+      if (!analysisData.length || isAnalyzing || isStartingAnalysis || isLoadingVideo) {
+        throw createAppError('NO_ANALYSIS_DATA', '解析を完了してから動画を生成してください。');
       }
       if (isGeneratingAnalyzedPreview) {
-        throw createAppError('ANALYZED_PREVIEW_BUSY', '解析プレビューを生成中です。完了をお待ちください。');
+        throw createAppError('ANALYZED_PREVIEW_BUSY', '解析動画を生成中です。');
       }
 
+      const range = normalizeVideoRange(analysisVideoRange ?? undefined, videoElement.duration);
+      if (!range) throw new Error('出力できる解析区間がありません。');
+      if (range.endSec - range.startSec > 300) {
+        throw new Error('解析動画は最大5分です。区間を短くして再解析してください。');
+      }
+      const exportFps = sourceFrameRateSampler.getRate();
+      const exportFrames = buildExportFrames({ range, fps: exportFps, analysisVideoStartMs, analysisData });
+      const totalExportFrames = exportFrames.length;
+      const analysisFrameCount = analysisData.length;
+      const controller = new AbortController();
+      videoExportController = controller;
+      const { signal } = controller;
       isGeneratingAnalyzedPreview = true;
+
+      const cancelButton = document.getElementById('btn-cancel-video-export');
+      if (cancelButton) cancelButton.hidden = false;
       syncPhoneStageActions();
 
-      // ── オフスクリーン専用の video / canvas / ctx を用意 ──────────────────
-      // メインの canvasElement / canvasCtx には一切触れないため、
-      // エクスポート中に画面が書き換わることはない。
       const exportVideoElement = document.createElement('video');
       const exportCanvas = document.createElement('canvas');
-      let exportCtx = null;
-      let cleanupRecorderListeners = null;
-      // iOS Safari 回避: 同一 ObjectURL の二重ロードを避けるため
-      // fetch() で Blob を再取得して別の ObjectURL を生成する。
-      // この URL はエクスポート専用で finally で revoke する。
-      let exportVideoUrl = null;
+      let exportCtx;
+      let exportVideoUrl;
 
       try {
-        if (isAnalyzing) {
-          stopAllProcessing();
-        }
-
-        // ── メインvideoElementを一時停止してデコーダー競合を防止 ────────────────
-        // exportVideoElement と videoElement が同じ ObjectURL を同時にデコードすると
-        // GPU/ハードウェアデコーダーのリソース競合が起き、seekTo() がタイムアウトしたり
-        // encode() が失敗する（特に2回目以降）。
-        //
-        // ⚠️ 旧実装では videoElement.src をクリアして GPU デコーダーを解放していたが、
-        // iOS/Safari では removeAttribute('src') + load() が:
-        //   1) videoElement.onended を再発火させる（仕様外動作）
-        //   2) onerror を発火させて上位の catch に伝搬する
-        //   3) 復元時の waitForVideoLoad が同一ObjectURLの二重ロードでタイムアウトする
-        // という問題を引き起こしていた。
-        //
-        // 修正: src はクリアしない。videoElement.pause() + onended=null のみで
-        // デコーダーへの新フレーム要求を停止し、exportVideoElement に専用リソースを確保する。
-        //
-        // ⚠️ 旧実装では try ブロック内で load() を呼んで emptied を待ち、
-        //    finally でも src = videoFileUrl + load() を再度呼ぶ「二重ロード」が発生していた。
-        //    iOS/Safari では同一 ObjectURL を 2 つの video 要素が同時にデコードすると
-        //    GPU デコーダー競合が起き、二重 load() で ended/onerror が予期せず発火した。
-        //
-        // 修正方針:
-        //   - try ブロックでは pause() + onended=null のみ実行（src/load() は変更しない）。
-        //   - finally ブロックでも load() は呼ばない。src は変更していないため不要。
-        //   - finally ブロックで onended ハンドラーを再登録するのみ。
-        //   これにより iOS Safari での「load() → loadedmetadata/error 発火 → 画面リセット」
-        //   問題を根本的に解消する。
-        if (videoElement) {
-          // onended ハンドラーをクリアして、export 中に ended が再発火しても問題ないようにする
-          videoElement.onended = null;
-          try { videoElement.pause(); } catch (_) {}
-          dbgLog('[renderBlob] main videoElement paused for export. src=' + (videoElement.src ? 'set' : 'empty') + ' readyState=' + videoElement.readyState);
-        }
-
-        // ── iOS Safari: 同一 ObjectURL 二重ロード問題を fetch() で完全回避 ────
-        // videoElement.src = videoFileUrl のまま exportVideoElement に同じ URL をロードすると
-        // iOS Safari では GPU デコーダー競合が起き waitForVideoLoad が 15秒タイムアウトになる。
-        // videoElement.src をクリアすると iOS Safari が load()/error イベントを発火させ
-        // loadVideoFile の catch ブロックに伝搬して画面リセットを引き起こす。
-        //
-        // 解決策: fetch() でファイルの Blob を再取得し、新しい ObjectURL を生成する。
-        // これで videoElement は一切触らず、exportVideoElement に別の URL をロードできる。
-        dbgLog('[renderBlob] creating export URL. videoFileBlob=' + (videoFileBlob ? (videoFileBlob.size + 'B type=' + videoFileBlob.type) : 'null') + ' phoneFlowView=' + phoneFlowView + ' isAnalyzing=' + isAnalyzing);
-        // iOS Safari では fetch(objectURL) がセキュリティ制限で失敗するため、
-        // 保存済みのオリジナル Blob を直接使用して新しい ObjectURL を生成する。
-        // これにより videoElement.src（=videoFileUrl）とは別の URL でエクスポートできる。
-        if (videoFileBlob) {
-          // 推奨パス: オリジナル Blob から直接 ObjectURL を生成（fetch 不要）
+        // Use an independent ObjectURL for the export decoder on iOS.
+        // WebCodecs skeleton export only uses landmarks and needs no decoder.
+        const loadExportVideo = async () => {
+          if (exportVideoUrl) return;
+          signal.throwIfAborted();
+          videoElement.pause();
           exportVideoUrl = URL.createObjectURL(videoFileBlob);
-          dbgLog('[renderBlob] export URL created from blob: OK. size=' + videoFileBlob.size + ' phoneFlowView=' + phoneFlowView);
-        } else {
-          // フォールバック: videoFileBlob がない場合は fetch を試みる（古いコードパス）
-          dbgLog('[renderBlob] videoFileBlob is null, trying fetch fallback...');
-          try {
-            const resp = await fetch(videoFileUrl);
-            if (!resp.ok) throw new Error('fetch response not ok: ' + resp.status);
-            const blob = await resp.blob();
-            exportVideoUrl = URL.createObjectURL(blob);
-            dbgLog('[renderBlob] export URL created via fetch: OK. phoneFlowView=' + phoneFlowView);
-          } catch (fetchErr) {
-            // fetch() 失敗: iOS Safari では ObjectURL の fetch が制限されることがある。
-            // 同一URLをフォールバックとして使うと二重ロードでタイムアウトするため、
-            // エラーを上位に伝えてユーザーに通知する。
-            dbgLog('[renderBlob] fetch FAILED: ' + fetchErr.message + ' — cannot export without separate URL');
-            throw createAppError('ANALYZED_VIDEO_EXPORT_FAILED', '動画データの取得に失敗しました（' + fetchErr.message + '）。ページを再読み込みしてから再度お試しください。');
-          }
-        }
-
-        exportVideoElement.playsInline = true;
-        exportVideoElement.muted = true;
-        exportVideoElement.preload = 'auto';
-        // DOM に追加することで、ブラウザが動画の回転メタデータ（スマホ縦向き撮影など）を
-        // drawImage に対しても適用するようにする。
-        // NOTE: position:fixed + 小さいサイズで DOM に追加することで、iOS 等でも
-        // GPU デコードが有効になり drawImage が正しいフレームを返す。
-        exportVideoElement.style.cssText = 'position:fixed;top:-9999px;left:-9999px;width:4px;height:4px;opacity:0.01;pointer-events:none;';
-        document.body.appendChild(exportVideoElement);
-
-        dbgLog('[renderBlob] waitForVideoLoad START. phoneFlowView=' + phoneFlowView);
-        await waitForVideoLoad({
-          videoElement: exportVideoElement,
-          src: exportVideoUrl,
-          timeoutMs: 15000,
-          logger: console
-        });
-        dbgLog('[renderBlob] waitForVideoLoad DONE. readyState=' + exportVideoElement.readyState + ' dim=' + exportVideoElement.videoWidth + 'x' + exportVideoElement.videoHeight + ' dur=' + exportVideoElement.duration?.toFixed(2) + ' networkState=' + exportVideoElement.networkState + ' phoneFlowView=' + phoneFlowView);
-
-        // ── iOS Safari MOV シーク問題の根本解決: バッファリング完了待機 ──────────────
-        // networkState=2 (NETWORK_LOADING) の状態でシークすると「seeked」イベントが
-        // 5秒以内に来ない → seekTo がタイムアウトし、drawImage が黒フレームを返す。
-        // これは iOS Safari の MOV (QuickTime) ファイルで特に顕著:
-        //   - moov atom が末尾にある場合、ファイル全体をダウンロードするまでシーク不可
-        //   - ObjectURL (blob:) でも同様の問題が発生する（ローカルでもストリーミング扱い）
-        //
-        // 解決策: シーク開始前に動画を 1× 速で全区間再生し、バッファを埋める。
-        // 動画の実時間分待つが、解析動画（~6秒）なら許容範囲。
-        // networkState が 1 (NETWORK_IDLE) になれば全データがバッファ済み。
-        //
-        // ⚠️ play() を使うため muted=true が必須（autoplay policy 回避）。
-        await (async () => {
-          const dur = exportVideoElement.duration;
-          if (!isFinite(dur) || dur <= 0) return; // duration 不明なら skip
-
-          // すでにバッファ済みか確認（buffered.end(0) >= duration - 0.1）
-          const isFullyBuffered = () => {
-            const buf = exportVideoElement.buffered;
-            if (!buf || buf.length === 0) return false;
-            // 最後のバッファ区間の終端が duration に近ければ OK
-            return buf.end(buf.length - 1) >= dur - 0.1;
-          };
-
-          if (isFullyBuffered()) {
-            dbgLog('[renderBlob] already fully buffered. skip play-through.');
-            return;
-          }
-
-          dbgLog('[renderBlob] NOT fully buffered (networkState=' + exportVideoElement.networkState + ') — playing through to buffer video before seek...');
-          // ユーザーに進捗を通知（MOVファイルのバッファリングに数秒かかる）
-          showNotification('動画をバッファリング中… (約' + Math.ceil(dur) + '秒)', 'info');
-
-          // 先頭にシークしてから play() でバッファリング
-          exportVideoElement.currentTime = 0;
-          const BUFFER_TIMEOUT_MS = Math.max(60000, Math.ceil(dur) * 1000 * 3); // 実時間の3倍
-          let bufferDone = false;
-
-          await new Promise((resolve) => {
-            let playThroughTimer = null;
-            let pollTimer = null;
-
-            const finish = (reason) => {
-              if (bufferDone) return;
-              bufferDone = true;
-              clearTimeout(playThroughTimer);
-              clearInterval(pollTimer);
-              exportVideoElement.pause();
-              // ⚠️ currentTime = 0 をここで設定しない！
-              // iOS Safari は currentTime = 0 で再びバッファをクリアし networkState=2 に戻る。
-              // seekTo() が最初のフレームを要求する際に currentTime を設定するため不要。
-              dbgLog('[renderBlob] buffer play-through done: ' + reason + ' buffered=' + (exportVideoElement.buffered.length ? exportVideoElement.buffered.end(exportVideoElement.buffered.length - 1).toFixed(2) : 'n/a') + '/' + dur.toFixed(2) + ' currentTime=' + exportVideoElement.currentTime.toFixed(2));
-              resolve();
-            };
-
-            // タイムアウト: バッファリングが終わらなくても続行
-            playThroughTimer = setTimeout(() => {
-              dbgLog('[renderBlob] buffer play-through TIMEOUT (' + (BUFFER_TIMEOUT_MS/1000).toFixed(0) + 's)');
-              finish('timeout');
-            }, BUFFER_TIMEOUT_MS);
-
-            // ポーリング: バッファ完了チェック
-            pollTimer = setInterval(() => {
-              if (isFullyBuffered()) {
-                finish('buffered');
-              }
-            }, 500);
-
-            // ended イベントでも完了とみなす
-            exportVideoElement.addEventListener('ended', () => finish('ended'), { once: true });
-
-            // play() 開始
-            const playPromise = exportVideoElement.play();
-            if (playPromise && typeof playPromise.catch === 'function') {
-              playPromise.catch((err) => {
-                dbgLog('[renderBlob] buffer play() failed: ' + err.message + ' — proceeding anyway');
-                finish('play-failed');
-              });
-            }
-          });
-        })();
+          configureVideoElementForFile(exportVideoElement);
+          exportVideoElement.setAttribute('aria-hidden', 'true');
+          exportVideoElement.style.cssText = 'position:fixed;top:0;left:-9999px;width:4px;height:4px;opacity:0;pointer-events:none;';
+          document.body.appendChild(exportVideoElement);
+          await waitForVideoLoad({ videoElement: exportVideoElement, src: exportVideoUrl, timeoutMs: 15000, signal });
+        };
+        if (mode === 'overlay') await loadExportVideo();
+        const seekTo = targetSec => seekDecodedVideoFrame({ video: exportVideoElement, targetSec, fps: exportFps, signal });
 
         // オフスクリーン canvas のサイズを解析時寸法に合わせる。
         // ⚠️ iOS Safari メモリ制限対策: 解像度が大きすぎると createImageBitmap/VideoFrame で
@@ -3478,8 +3284,8 @@
         const rawExportW = (analysisVideoWidth  > 0 ? analysisVideoWidth  : exportVideoW)  || canvasElement.width;
         const rawExportH = (analysisVideoHeight > 0 ? analysisVideoHeight : exportVideoH) || canvasElement.height;
         const exportScale = Math.min(1, MAX_EXPORT_EDGE / Math.max(rawExportW, rawExportH, 1));
-        const exportW = Math.round(rawExportW * exportScale);
-        const exportH = Math.round(rawExportH * exportScale);
+        const exportW = Math.max(2, Math.round(rawExportW * exportScale));
+        const exportH = Math.max(2, Math.round(rawExportH * exportScale));
         if (exportScale < 1) {
           dbgLog('[renderBlob] canvas scaled for iOS: ' + rawExportW + 'x' + rawExportH + ' → ' + exportW + 'x' + exportH + ' (scale=' + exportScale.toFixed(3) + ')');
         }
@@ -3487,224 +3293,10 @@
         exportCanvas.height = exportH;
         exportCtx = exportCanvas.getContext('2d');
 
-        // ── Seek-driven エクスポート（WebCodecs VideoEncoder 優先 / MediaRecorder フォールバック）
-        //
-        // ■ 根本問題（v12〜v14 で未解決）:
-        //   captureStream(0) + requestFrame() では、MediaRecorder のフレームタイムスタンプが
-        //   requestFrame() を呼んだ「実時刻 (performance.now())」に基づくため：
-        //   ・矢状面（~2.4fps, フレーム間隔~420ms）: seek に ~500ms 要すると
-        //     deadline が過ぎてしまい requestFrame() が seek 完了直後に呼ばれる
-        //     → 実間隔 ≈ 500ms > 正しい 420ms → スローモーション
-        //   ・前額面（~30fps, フレーム間隔~33ms）: seek が速い(~10ms)ので
-        //     wait が効いて正常に見えるが、seek がぶれると乱れる
-        //
-        // ■ 解決策 A（優先）: WebCodecs VideoEncoder + mp4-muxer
-        //   各フレームに elapsedMs[i] * 1000 μs を PTS として直接指定。
-        //   seek 時間に完全に依存しない → 常に正確な再生速度。
-        //   Chrome 94+, Firefox 130+, Safari 16.4+ で対応。
-        //
-        // ■ 解決策 B（フォールバック）: captureStream(fps) + play() 方式
-        //   WebCodecs 未対応環境向け。
-        //   captureStream(fps) で fps を正確に指定し、play() で動画を再生しながら
-        //   rVFC/rAF で canvas 更新 → seek-driven よりも低品質だが互換性が高い。
-
-        const analysisFrameCount = analysisData.length;
-        const firstElapsedMs = analysisData[0]?.elapsedMs ?? 0;
-        const lastElapsedMs  = analysisData[analysisFrameCount - 1]?.elapsedMs ?? 0;
-        const analysisDurationMs = lastElapsedMs - firstElapsedMs;
-        // 解析の実測fps（フレーム間隔の中央値から算出）
-        const estimatedFps = (analysisFrameCount >= 2 && analysisDurationMs > 0)
-          ? (analysisFrameCount / (analysisDurationMs / 1000))
-          : 5;
-
-        // ── Bug#10修正 v3: 解析範囲のフル尺エクスポート ───────────────────────
-        // 【出力範囲の設計】
-        //   開始: analysisVideoStartMs（解析ループが最初にフレームを処理した動画時刻）
-        //         ウォームアップ3フレームも含めて出力する。
-        //         ウォームアップ区間（firstElapsedMs未満）はdataPoint=nullで映像のみ描画。
-        //         ウォームアップ終了後（firstElapsedMs以降）はdataPoint付きでマーカー描画。
-        //   終了: 動画の終端（videoDurationSec）まで出力し末尾の欠けをなくす。
-        //         解析範囲外（末尾）はランドマークなしで動画フレームのみ描画。
-        //
-        // 【v2（Bug#10 2回目修正）との違い】
-        //   v2では exportStartSec = (analysisVideoStartMs + firstElapsedMs) / 1000 だったため
-        //   3fps環境でウォームアップ3フレーム分（≈1000ms）が動画先頭から切り捨てられ
-        //   「マーカーが遅れて表示される」問題が再発していた。
-        //   v3はウォームアップ区間を映像のみ（dataPoint=null）で出力することで
-        //   動画開始位置からエクスポートしつつ、マーカーはウォームアップ後から表示する。
-        //
-        // 【v1（Bug#10初回修正）との違い】
-        //   v1は動画の0秒から出力したため、解析開始前（例: 0〜8秒）に
-        //   マーカーなしの映像が長く続き「マーカーが遅れて出る」問題が発生。
-        //   v3は analysisVideoStartMs から出力するため、動画の余白部分は含まない。
-        //
-        // exportFrames[i] = { targetSec, ptsMicros, dataPoint }
-        //   targetSec  : エクスポート動画上でシークすべき動画時刻（秒）
-        //   ptsMicros  : 出力ファイルの PTS（マイクロ秒、0起点）
-        //   dataPoint  : 対応する analysisData エントリ（末尾余剰は null）
-        const videoDurationSec = Number.isFinite(exportVideoElement.duration) && exportVideoElement.duration > 0
-          ? exportVideoElement.duration
-          : (analysisVideoStartMs + lastElapsedMs) / 1000;
-        const exportFps = Math.max(1, Math.round(estimatedFps));
-        const exportFrameIntervalMs = 1000 / exportFps;
-
-        // 出力開始時刻: analysisVideoStartMs（解析ループが最初にフレームを処理した動画時刻）
-        // ウォームアップ3フレームも含めて出力するため firstElapsedMs は加算しない。
-        // ウォームアップ区間はdataPoint=nullで映像のみ描画し、ウォームアップ後のフレームから
-        // ランドマーク（マーカー）が付く。これにより「動画開始と同時に映像が始まり、
-        // ウォームアップ完了後（ほぼ直後）にマーカーが出現する」自然な挙動になる。
-        //
-        // Bug#10 v3修正: exportStartSec = analysisVideoStartMs / 1000
-        //   v2では exportStartSec = (analysisVideoStartMs + firstElapsedMs) / 1000 だったため
-        //   3fps環境でウォームアップ3フレーム分（≈1000ms）が動画先頭から切り捨てられ
-        //   「マーカーが遅れて表示される」問題が再発していた。
-        //   v3はウォームアップ区間を映像のみ（dataPoint=null）で出力することで解決。
-        const exportStartSec = analysisVideoStartMs / 1000;
-        // 出力終了時刻: 動画の終端（末尾フレームまで含める）
-        const exportEndSec = videoDurationSec;
-        // 全出力フレーム数
-        const totalExportFrameCount = Math.max(
-          analysisFrameCount,
-          Math.ceil((exportEndSec - exportStartSec) * exportFps)
-        );
-
-        // exportFrames 生成
-        // targetSec は exportStartSec を0基点として均等分割
-        const exportFrames = [];
-        let analysisIdx = 0;
-        for (let fi = 0; fi < totalExportFrameCount; fi++) {
-          // 動画上のシーク先時刻
-          const targetSec = exportStartSec + fi * exportFrameIntervalMs / 1000;
-          // 出力ファイルのPTS（0起点）
-          const ptsMicros = Math.round(fi * exportFrameIntervalMs * 1000);
-
-          // このフレームに最も近い analysisData エントリを探す
-          const targetElapsedMs = targetSec * 1000 - analysisVideoStartMs;
-
-          // 前進: targetElapsedMs に近づく方向へ走査ポインタを進める
-          while (
-            analysisIdx + 1 < analysisFrameCount &&
-            Math.abs((analysisData[analysisIdx + 1]?.elapsedMs ?? 0) - targetElapsedMs) <
-            Math.abs((analysisData[analysisIdx]?.elapsedMs ?? 0) - targetElapsedMs)
-          ) {
-            analysisIdx++;
-          }
-
-          // 解析範囲内かチェック（ウォームアップ区間・末尾余剰はランドマークなし）
-          // targetElapsedMs < firstElapsedMs はウォームアップ区間なので dataPoint=null。
-          // firstElapsedMs 以降かつ lastElapsedMs + 余裕以内をランドマーク付きとする。
-          //
-          // Bug#10 v4修正: targetElapsedMs >= firstElapsedMs を明示的に追加。
-          // v3では下限を「firstElapsedMs - exportFrameIntervalMs」としていたため、
-          // 2fps等の低フレームレートで「ウォームアップ区間の最後の1フレーム」が
-          // isInAnalysisRange=true になり、映像に対してずれたマーカーが表示される
-          // バグがあった（例: 2fps, firstElapsedMs=1000ms → targetElapsedMs=500ms でも true）。
-          // v4では targetElapsedMs >= firstElapsedMs で厳密にウォームアップを排除する。
-          const nearestElapsedMs = analysisData[analysisIdx]?.elapsedMs ?? 0;
-          const isInAnalysisRange = analysisFrameCount > 0
-            && targetElapsedMs >= firstElapsedMs
-            && targetElapsedMs <= lastElapsedMs + exportFrameIntervalMs
-            && Math.abs(nearestElapsedMs - targetElapsedMs) <= exportFrameIntervalMs * 2;
-
-          exportFrames.push({
-            targetSec,
-            ptsMicros,
-            dataPoint: isInAnalysisRange ? analysisData[analysisIdx] : null
-          });
-        }
-        const totalExportFrames = exportFrames.length;
-        const warmupFrameCount = exportFrames.filter((f, fi) => f.dataPoint === null
-          && (exportStartSec + fi * exportFrameIntervalMs / 1000) * 1000 - analysisVideoStartMs < firstElapsedMs
-        ).length;
-        dbgLog('[renderBlob] exportFrames built: total=' + totalExportFrames
-          + ' exportStartSec=' + exportStartSec.toFixed(3)
-          + ' exportEndSec=' + exportEndSec.toFixed(3)
-          + ' exportFps=' + exportFps
-          + ' analysisVideoStartMs=' + analysisVideoStartMs.toFixed(1)
-          + ' firstElapsedMs=' + firstElapsedMs.toFixed(0)
-          + ' warmupFramesInExport=' + warmupFrameCount);
-
-        // 解析ループの共通変数
-        const expW  = exportCanvas.width;
-        const expH  = exportCanvas.height;
-        // expVW/expVH: drawImage と drawEnhancedLandmarks で使う「動画の仮想解像度」
-        // exportVideoElement.videoWidth/Height を最優先にして実際の描画サイズと一致させる。
-        // analysisVideoWidth/Height は解析時に記録した値で、exportVideoElement と同じはずだが
-        // iOS Safari の4px CSSサイズ問題回避のため exportVideoElement の実値を優先する。
-        const expVW = (exportVideoElement.videoWidth  > 0 ? exportVideoElement.videoWidth  : analysisVideoWidth)  || expW;
-        const expVH = (exportVideoElement.videoHeight > 0 ? exportVideoElement.videoHeight : analysisVideoHeight) || expH;
-        const expRect = calcVideoDrawRect(expW, expH, expVW, expVH);
-        // aRect: 解析時キャンバスの動画描画矩形（ランドマーク変換に使用）
-        const _aRectDbg = calcVideoDrawRect(
-          analysisCanvasWidth  || expW,
-          analysisCanvasHeight || expH,
-          expVW, expVH
-        );
-        dbgLog('[renderBlob] drawFrame setup: expW=' + expW + ' expH=' + expH + ' expVW=' + expVW + ' expVH=' + expVH + ' expRect={x:' + expRect.x.toFixed(2) + ',y:' + expRect.y.toFixed(2) + ',w:' + expRect.w.toFixed(2) + ',h:' + expRect.h.toFixed(2) + '} analysisCanvas=' + analysisCanvasWidth + 'x' + analysisCanvasHeight + ' aRect={x:' + _aRectDbg.x.toFixed(2) + ',y:' + _aRectDbg.y.toFixed(2) + ',w:' + _aRectDbg.w.toFixed(2) + ',h:' + _aRectDbg.h.toFixed(2) + '}');
-
-        /**
-         * 指定した時刻へシークし、seeked イベント後に resolve する。
-         * すでにその時刻にいる場合は即 resolve。
-         * タイムアウト（5秒）した場合も処理を継続する。
-         */
-        const seekTo = (targetTimeSec) => new Promise((resolve) => {
-          // iOS Safari (MOV/blob:) では seeked イベントが発火しないことがある。
-          // 対策:
-          //   1) alreadyThere: 既にその時刻にいれば即 resolve
-          //   2) seeked イベントで resolve
-          //   3) timeupdate イベントで currentTime が近ければ即 resolve
-          //   4) 200ms ごとのポーリングで currentTime が近ければ resolve
-          //   5) 5秒タイムアウトで継続（drawImage は readyState=4 なら有効）
-          const PER_SEEK_TIMEOUT_MS = 5000;
-          const NEAR_THRESHOLD = 0.05; // 50ms 以内なら「到達済み」
-          const alreadyThere = !exportVideoElement.seeking
-            && Math.abs(exportVideoElement.currentTime - targetTimeSec) < NEAR_THRESHOLD
-            && exportVideoElement.readyState >= 2;
-          if (alreadyThere) { resolve(); return; }
-
-          let done = false;
-          let seekTimer = null;
-          let pollTimer = null;
-
-          const finish = () => {
-            if (done) return;
-            done = true;
-            clearTimeout(seekTimer);
-            clearInterval(pollTimer);
-            exportVideoElement.removeEventListener('seeked', onSeeked);
-            exportVideoElement.removeEventListener('timeupdate', onTimeUpdate);
-            resolve();
-          };
-
-          const onSeeked = () => { finish(); };
-          const onTimeUpdate = () => {
-            // timeupdate: currentTime が目標に近づいていれば resolve
-            if (Math.abs(exportVideoElement.currentTime - targetTimeSec) < NEAR_THRESHOLD) {
-              finish();
-            }
-          };
-
-          exportVideoElement.addEventListener('seeked', onSeeked, { once: true });
-          exportVideoElement.addEventListener('timeupdate', onTimeUpdate);
-
-          // ポーリング: seeked/timeupdate が来ない場合でも 200ms ごとにチェック
-          pollTimer = setInterval(() => {
-            if (!exportVideoElement.seeking
-                && Math.abs(exportVideoElement.currentTime - targetTimeSec) < NEAR_THRESHOLD
-                && exportVideoElement.readyState >= 2) {
-              dbgLog('[seekTo] poll resolved at ' + targetTimeSec.toFixed(3) + 's');
-              finish();
-            }
-          }, 200);
-
-          seekTimer = setTimeout(() => {
-            dbgLog('[seekTo] TIMEOUT at ' + targetTimeSec.toFixed(3) + 's readyState=' + exportVideoElement.readyState + ' networkState=' + exportVideoElement.networkState + ' currentTime=' + exportVideoElement.currentTime.toFixed(3) + ' err=' + exportVideoElement.error?.code);
-            console.warn('[Export] per-seek timeout at', targetTimeSec.toFixed(3), 's — continuing');
-            finish();
-          }, PER_SEEK_TIMEOUT_MS);
-
-          exportVideoElement.currentTime = targetTimeSec;
-        });
+        const expW = exportCanvas.width;
+        const expH = exportCanvas.height;
+        const expVW = analysisVideoWidth || videoElement.videoWidth;
+        const expVH = analysisVideoHeight || videoElement.videoHeight;
 
         // 描画関数（seek後のcanvas描画）
         //
@@ -3737,7 +3329,12 @@
 
           // 動画をキャンバス全体に引き伸ばして描画（AR保持: dvW/dvH と expW/expH は同比率）
           // expCanvasは rawExportW=dvW, rawExportH=dvH のスケールダウンなので歪みなし
-          exportCtx.drawImage(exportVideoElement, 0, 0, dvW, dvH, 0, 0, expW, expH);
+          if (mode === 'overlay') {
+            exportCtx.drawImage(exportVideoElement, 0, 0, dvW, dvH, 0, 0, expW, expH);
+          } else {
+            exportCtx.fillStyle = '#0a0e1a';
+            exportCtx.fillRect(0, 0, expW, expH);
+          }
 
           if (dataPoint?.landmarks?.length) {
             // 解析時キャンバスの黒帯を考慮した座標変換
@@ -3798,24 +3395,6 @@
             exportCtx.restore();
           }
         };
-
-        // タイムアウト: seek処理の最大待機時間（フレーム数×6s + 30s、最低120s）
-        // seekTo のタイムアウトが 5s なので、フレームごとに最悪 5s かかる想定。
-        // createImageBitmap と encode に約 1s の余裕を加算。
-        const exportTotalMs = Math.max(120000, totalExportFrames * 6000 + 30000);
-        console.log('[Export] estimatedFps:', estimatedFps.toFixed(2),
-          '| analysisFrameCount:', analysisFrameCount,
-          '| totalExportFrames:', totalExportFrames,
-          '| analysisDurationMs:', analysisDurationMs.toFixed(0),
-          '| videoDurationSec:', videoDurationSec.toFixed(2),
-          '| exportTotalMs:', exportTotalMs,
-          '| analysisVideoStartMs:', analysisVideoStartMs.toFixed(1),
-          '| firstElapsedMs:', firstElapsedMs.toFixed(0),
-          '| lastElapsedMs:', lastElapsedMs.toFixed(0),
-          '| exportStartSec:', exportStartSec.toFixed(3),
-          '| exportEndSec:', exportEndSec.toFixed(3),
-          '| videoDuration:', exportVideoElement.duration,
-          '| WebCodecs:', typeof VideoEncoder !== 'undefined');
 
         // ── WebCodecs パス（PTS直接指定で正確な再生速度）──────────────────────
         const hasWebCodecs = typeof VideoEncoder !== 'undefined'
@@ -3890,11 +3469,11 @@
           // VideoEncoder framerate: 最低 10fps にクランプ（低fps動画でAVC/VP9が拒否しないように）
           // 再生速度は VideoFrame.timestamp (elapsedMs*1000 μs) で決まるため
           // framerate をクランプしても出力の速度には影響しない。
-          const wcClampedFps = Math.max(10, estimatedFps);
+          const wcClampedFps = exportFps;
 
           const wcBitrate = estimateExportVideoBitrate({
             width: encW, height: encH,
-            fps: Math.round(Math.min(30, Math.max(5, estimatedFps)))
+            fps: exportFps
           });
           // キーフレーム間隔: 約 2 秒ごと（最低 1）
           const wcKeyFrameInterval = Math.max(1, Math.round(wcClampedFps * 2));
@@ -3945,10 +3524,11 @@
           if (!selectedCodec) {
             const checkSupport = async (cfg, label) => {
               try {
-                const sup = await VideoEncoder.isConfigSupported(cfg);
+                const sup = await withVideoDeadline(VideoEncoder.isConfigSupported(cfg), { signal, timeoutMs: 5000, message: '動画形式の確認に時間がかかりすぎました。' });
                 console.log('[Export codec-select]', label, '→', sup.supported);
                 return sup.supported;
               } catch (e) {
+                signal.throwIfAborted();
                 console.warn('[Export codec-select]', label, 'error:', e.message ?? e);
                 return false;
               }
@@ -3985,7 +3565,6 @@
           }
 
           console.log('[Export codec-select] selected:', selectedCodec?.type ?? 'none (→ MediaRecorder)');
-          dbgLog('[renderBlob] codec-select done. selected=' + (selectedCodec?.type ?? 'none') + ' frames=' + analysisFrameCount + ' dur=' + analysisDurationMs.toFixed(0) + 'ms fps=' + estimatedFps.toFixed(1) + ' exportVidDur=' + exportVideoElement.duration?.toFixed(2));
 
           // ── フェーズ2: seek → encode → close（1フレームずつパイプライン処理）────────
           //
@@ -4049,6 +3628,7 @@
 
           if (selectedCodec) {
             dbgLog('[renderBlob] pipeline START. codec=' + selectedCodec.type + ' frames=' + analysisFrameCount + ' phoneFlowView=' + phoneFlowView);
+            let encoder;
             try {
               // ── muxer セットアップ ──────────────────────────────────────────
               let muxer = null;
@@ -4056,7 +3636,7 @@
               let outputMimeType = 'video/mp4';
 
               if (selectedCodec.type === 'avc-avcc' || selectedCodec.type === 'avc-annexb') {
-                const MuxerMod = await loadMp4Muxer();
+                const MuxerMod = await withVideoDeadline(loadMp4Muxer(), { signal, timeoutMs: 15000, message: 'MP4出力の読み込みが遅れています。' });
                 muxerTarget = new MuxerMod.ArrayBufferTarget();
                 muxer = new MuxerMod.Muxer({
                   target: muxerTarget,
@@ -4065,7 +3645,7 @@
                 });
                 outputMimeType = 'video/mp4';
               } else if (selectedCodec.type === 'vp9') {
-                const WebMMod = await loadWebMMuxer();
+                const WebMMod = await withVideoDeadline(loadWebMMuxer(), { signal, timeoutMs: 15000, message: 'WebM出力の読み込みが遅れています。' });
                 muxerTarget = new WebMMod.ArrayBufferTarget();
                 muxer = new WebMMod.Muxer({
                   target: muxerTarget,
@@ -4075,7 +3655,7 @@
                 });
                 outputMimeType = 'video/webm';
               } else { // vp8
-                const WebMMod = await loadWebMMuxer();
+                const WebMMod = await withVideoDeadline(loadWebMMuxer(), { signal, timeoutMs: 15000, message: 'WebM出力の読み込みが遅れています。' });
                 muxerTarget = new WebMMod.ArrayBufferTarget();
                 muxer = new WebMMod.Muxer({
                   target: muxerTarget,
@@ -4087,9 +3667,8 @@
               }
 
               const isAnnexB = selectedCodec.type === 'avc-annexb';
-              let flushReject = null;
               const encoderErrRef = { current: null };
-              const encoder = new VideoEncoder({
+              encoder = new VideoEncoder({
                 output: (chunk, meta) => {
                   try {
                     if (isAnnexB) {
@@ -4109,7 +3688,6 @@
                       encoderErrRef.current = e;
                       console.error('[Export] muxer.addVideoChunk error:', e.message ?? e);
                     }
-                    if (flushReject) { flushReject(e); flushReject = null; }
                   }
                 },
                 error: (e) => {
@@ -4117,105 +3695,37 @@
                     encoderErrRef.current = e;
                     console.error('[Export] VideoEncoder error:', e.message ?? e);
                   }
-                  if (flushReject) { flushReject(e); flushReject = null; }
                 }
               });
               encoder.configure(selectedCodec.config);
 
-              // configure() 直後の非同期エラーを待つ
-              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-              if (encoderErrRef.current) throw encoderErrRef.current;
-              if (encoder.state === 'closed') throw new Error('[Export] encoder closed after configure()');
-
-              console.log('[Export] pipeline encoding with:', selectedCodec.type,
-                '| codec:', selectedCodec.config.codec,
-                '| encW:', encW, 'encH:', encH,
-                '| frames:', totalExportFrames, '(analysis:', analysisFrameCount, ')');
-
-              const flushWithTimeout = () => new Promise((resolve, reject) => {
-                flushReject = reject;
-                const timer = setTimeout(() => {
-                  flushReject = null;
-                  reject(new Error('[Export] encoder.flush() timed out (10s)'));
-                }, 10000);
-                encoder.flush().then(() => {
-                  clearTimeout(timer);
-                  flushReject = null;
-                  if (encoderErrRef.current) { reject(encoderErrRef.current); } else { resolve(); }
-                }).catch((e) => {
-                  clearTimeout(timer);
-                  flushReject = null;
-                  reject(e);
-                });
-              });
-
-              // ── seek → encode → close パイプライン（1フレームずつ、メモリ節約）──
-              let pipelineTimeoutHandle = null;
-              const pipelineTimeout = new Promise((_, rej) => {
-                pipelineTimeoutHandle = setTimeout(() => {
-                  rej(createAppError('ANALYZED_VIDEO_EXPORT_TIMEOUT', '解析動画の生成がタイムアウトしました。'));
-                }, exportTotalMs);
-              });
-
-              const pipelineLoop = async () => {
-                // Bug#10: exportFrames（動画全体尺）を使ってフル尺エクスポート
-                for (let i = 0; i < totalExportFrames; i++) {
-                  if (encoderErrRef.current) throw encoderErrRef.current;
-                  if (encoder.state === 'closed') throw new Error('[Export] encoder closed at frame ' + i);
-
-                  const ef = exportFrames[i];
-                  const { targetSec, ptsMicros, dataPoint } = ef;
-                  const safeDur = Math.round(exportFrameIntervalMs * 1000);
-                  const isKeyFrame = (i === 0) || (i % wcKeyFrameInterval === 0);
-
-                  // seek
-                  await seekTo(targetSec);
-                  if (exportVideoElement.readyState < 2) {
-                    await new Promise(r => {
-                      const check = () => {
-                        if (exportVideoElement.readyState >= 2) { r(); return; }
-                        setTimeout(check, 50);
-                      };
-                      setTimeout(check, 50);
-                      setTimeout(r, 1000);
-                    });
+              for (let i = 0; i < exportFrames.length; i++) {
+                signal.throwIfAborted();
+                if (encoderErrRef.current) throw encoderErrRef.current;
+                const { targetSec, ptsMicros, durationMicros, dataPoint } = exportFrames[i];
+                if (mode === 'overlay') await seekTo(targetSec);
+                drawFrame(dataPoint);
+                const bitmap = await createImageBitmap(exportCanvas, 0, 0, expW, expH,
+                  { resizeWidth: encW, resizeHeight: encH });
+                try {
+                  signal.throwIfAborted();
+                  const frame = new VideoFrame(bitmap, { timestamp: ptsMicros, duration: durationMicros });
+                  try {
+                    encoder.encode(frame, { keyFrame: i % wcKeyFrameInterval === 0 });
+                  } finally {
+                    frame.close();
                   }
-
-                  // draw → VideoFrame → encode → 即close（メモリ解放）
-                  // dataPoint=null の場合はランドマークなしで動画フレームのみ描画
-                  drawFrame(dataPoint);
-                  const bitmap = await createImageBitmap(exportCanvas, 0, 0, expW, expH,
-                    { resizeWidth: encW, resizeHeight: encH });
-                  const vf = new VideoFrame(bitmap, { timestamp: ptsMicros, duration: safeDur });
-                  bitmap.close(); // ← 即解放（旧設計では溜め込んでいた）
-                  encoder.encode(vf, { keyFrame: isKeyFrame });
-                  vf.close();
-
-                  // プログレス 0〜99%
-                  if (onProgress) onProgress(Math.min(99, ((i + 1) / totalExportFrames) * 99));
-                  if (i < 5 || i === totalExportFrames - 1 || i % 10 === 0) {
-                    dbgLog('[pipeline] frame ' + (i+1) + '/' + totalExportFrames
-                      + ' pts=' + ptsMicros + ' target=' + targetSec.toFixed(3)
-                      + ' hasLandmarks=' + (dataPoint?.landmarks?.length > 0)
-                      + ' ct=' + exportVideoElement.currentTime.toFixed(3) + ' rs=' + exportVideoElement.readyState);
-                  }
+                } finally {
+                  bitmap.close();
                 }
-              };
-
-              try {
-                await Promise.race([pipelineLoop(), pipelineTimeout]);
-              } finally {
-                if (pipelineTimeoutHandle !== null) clearTimeout(pipelineTimeoutHandle);
+                if (encoder.encodeQueueSize >= 8) {
+                  await withVideoDeadline(encoder.flush(), { signal, timeoutMs: 10000, message: '動画のエンコードを完了できませんでした。' });
+                }
+                onProgress?.((i + 1) / totalExportFrames * 99);
               }
-
-              dbgLog('[renderBlob] pipeline loop DONE. frames=' + analysisFrameCount + ' phoneFlowView=' + phoneFlowView);
-
-              // flush
-              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              await withVideoDeadline(encoder.flush(), { signal, timeoutMs: 10000, message: '動画のエンコードを完了できませんでした。' });
+              signal.throwIfAborted();
               if (encoderErrRef.current) throw encoderErrRef.current;
-              console.log('[Export] all frames encoded, calling flush()...');
-              await flushWithTimeout();
-              console.log('[Export] flush() done');
               muxer.finalize();
               console.log('[Export] muxer.finalize() done');
 
@@ -4227,666 +3737,271 @@
               const { buffer } = muxerTarget;
               exportBlob = new Blob([buffer], { type: outputMimeType });
               exportMimeType = outputMimeType;
-              const cacheTypeMap = {
-                'avc-avcc': 'avc-avcc-high', 'avc-annexb': 'avc-annexb-high',
-                'vp9': 'vp9', 'vp8': 'vp8'
-              };
-              _wcCodecCache = { key: codecCacheKey, type: cacheTypeMap[selectedCodec.type] ?? selectedCodec.type };
               console.log('[Export] done — codec:', selectedCodec.type,
                 '| mimeType:', outputMimeType,
                 '| size:', exportBlob.size, 'bytes');
 
             } catch (pipelineErr) {
+              signal.throwIfAborted();
               console.warn('[Export pipeline] failed:', pipelineErr.message ?? pipelineErr, '— falling back to MediaRecorder');
               dbgLog('[renderBlob] pipeline FAILED: ' + (pipelineErr.message ?? pipelineErr) + ' phoneFlowView=' + phoneFlowView);
               _wcCodecCache = null;
               exportBlob = null;
+            } finally {
+              if (encoder && encoder.state !== 'closed') encoder.close();
             }
           }
 
           dbgLog('[renderBlob] WebCodecs phase done. exportBlob=' + !!exportBlob + ' phoneFlowView=' + phoneFlowView);
         }
 
-        // ── MediaRecorder フォールバックパス ─────────────────────────────────
-        // WebCodecs (AVC / VP9 / VP8) が全て失敗した場合のみ到達する。
-        // 矢状面（~2.4fps, seek~500ms）では seek 時間がフレーム間隔を超えるため
-        // スローモーションになる可能性があるが、WebCodecs 非対応環境向けの最終手段。
         if (!exportBlob) {
-          const exportBitrate = estimateExportVideoBitrate({
-            width: expW,
-            height: expH,
-            fps: Math.round(Math.min(30, Math.max(5, estimatedFps)))
-          });
-
-          const stream = exportCanvas.captureStream(0);
-          const track = stream.getVideoTracks()[0];
-          const hasRequestFrame = track && typeof track.requestFrame === 'function';
-          console.log('[Export MR] fallback | hasRequestFrame:', hasRequestFrame);
-          const chunks = [];
-          const { mimeType: mrMimeType, recorder } = createCanvasRecordingSession({
-            stream,
-            MediaRecorderCtor: MediaRecorder,
-            videoBitsPerSecond: exportBitrate
-          });
-
-          recorder.ondataavailable = (e) => {
-            if (e.data.size > 0) chunks.push(e.data);
-          };
-
-          const recorderStopPromise = new Promise((resolve, reject) => {
-            const onStop  = () => { cleanupRecorderListeners?.(); resolve(); };
-            const onError = () => { cleanupRecorderListeners?.(); reject(createAppError('ANALYZED_VIDEO_EXPORT_FAILED', '解析動画の録画に失敗しました。')); };
-            cleanupRecorderListeners = () => {
-              recorder.removeEventListener('stop',  onStop);
-              recorder.removeEventListener('error', onError);
-            };
-            recorder.addEventListener('stop',  onStop);
-            recorder.addEventListener('error', onError);
-          });
-
-          let exportTimeoutHandle = null;
-          try {
-            recorder.start();
-
-            const exportTimeoutPromise = new Promise((_, reject) => {
-              exportTimeoutHandle = setTimeout(() => {
-                reject(createAppError('ANALYZED_VIDEO_EXPORT_TIMEOUT', '解析動画の生成がタイムアウトしました。'));
-              }, exportTotalMs);
-            });
-
-            const doMRExport = async () => {
-              // Bug#10: exportFrames（動画全体尺）を使ってフル尺エクスポート
-              // フレーム間を均等間隔（exportFrameIntervalMs）で sleep することで
-              // MediaRecorder の実時間タイムスタンプを正しく揃える。
-              let frameIntervalDeadlineMs = performance.now();
-
-              for (let i = 0; i < totalExportFrames; i++) {
-                const ef = exportFrames[i];
-                const { targetSec, dataPoint } = ef;
-
-                frameIntervalDeadlineMs += exportFrameIntervalMs;
-
-                await seekTo(targetSec);
-                // dataPoint=null の場合はランドマークなしで動画フレームのみ描画
-                drawFrame(dataPoint);
-
-                const nowMs = performance.now();
-                const waitMs = frameIntervalDeadlineMs - nowMs;
-                if (waitMs > 1) {
-                  await new Promise(r => setTimeout(r, waitMs));
-                }
-
-                if (hasRequestFrame) {
-                  track.requestFrame();
-                } else {
-                  await new Promise(r => requestAnimationFrame(r));
-                }
-
-                if (onProgress) {
-                  onProgress(Math.min(99, ((i + 1) / totalExportFrames) * 100));
-                }
-                if (i < 5) {
-                  console.log('[Export MR] frame', i + 1, '/', totalExportFrames,
-                    '| targetSec:', targetSec.toFixed(4),
-                    '| hasLandmarks:', (dataPoint?.landmarks?.length > 0),
-                    '| waited:', Math.max(0, waitMs).toFixed(1) + 'ms');
-                }
-              }
-
-              if (recorder.state !== 'inactive') {
-                recorder.stop();
-              }
-            };
-
-            await Promise.race([doMRExport(), exportTimeoutPromise]);
-            await Promise.race([
-              recorderStopPromise,
-              new Promise((_, rej) => setTimeout(() => rej(createAppError('ANALYZED_VIDEO_EXPORT_FAILED', '録画停止がタイムアウトしました。')), 10000))
-            ]);
-
-            exportBlob = new Blob(chunks, { type: mrMimeType });
-            exportMimeType = mrMimeType;
-
-          } catch (exportError) {
-            if (recorder.state !== 'inactive') {
-              try { recorder.stop(); } catch (_) {}
-            }
-            throw exportError;
-          } finally {
-            if (exportTimeoutHandle) clearTimeout(exportTimeoutHandle);
+          // Capture while the decoder advances at real time. Per-frame seeks
+          // cannot maintain a real-time recorder's output duration.
+          await loadExportVideo();
+          await seekTo(range.startSec);
+          if (typeof exportCanvas.captureStream !== 'function' || typeof MediaRecorder !== 'function') {
+            throw new Error('このブラウザでは解析動画を出力できません。');
           }
-        } // end MediaRecorder fallback
-
-        // メイン canvas の表示を元に戻す（エクスポート後のプレビュー用）
-        // videoElement.src をクリアしたため getSafeVideoElapsedMs は 0 を返す。
-        // analysisData の最終フレームを直接描画してキャンバスを復元する。
-        // (videoElement が復元されたあとも正しく再描画される)
-        {
-          const lastDataPoint = analysisData[analysisData.length - 1] ?? null;
-          if (lastDataPoint?.landmarks?.length && canvasElement.width > 0 && canvasElement.height > 0) {
-            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
-            // ランドマークのみ描画（動画フレームはvideoElement復元後に上書き）
-            // analysisData のランドマークはキャンバス全体で正規化されているため
-            // videoW/H を渡すと黒帯オフセット二重適用になる。videoW=0/videoH=0 で正しく描画。
-            drawEnhancedLandmarks(
-              lastDataPoint.landmarks,
-              lastDataPoint.worldLandmarks || null,
-              false,
-              canvasCtx,
-              canvasElement.width,
-              canvasElement.height,
-              0,
-              0
-            );
+          const stream = exportCanvas.captureStream(exportFps);
+          let recorder;
+          try {
+            const recording = createCanvasRecordingSession({
+              stream, MediaRecorderCtor: MediaRecorder,
+              videoBitsPerSecond: estimateExportVideoBitrate({ width: expW, height: expH, fps: exportFps })
+            });
+            ({ recorder } = recording);
+            const chunks = [];
+            recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+            const recorded = new Promise((resolve, reject) => {
+              recorder.onstop = resolve;
+              recorder.onerror = () => reject(new Error('動画の録画に失敗しました。'));
+            });
+            recorded.catch(() => {});
+            drawFrame(exportFrames[0].dataPoint);
+            recorder.start();
+            await drawVideoInRealTime({
+              video: exportVideoElement,
+              range,
+              signal,
+              onFrame(time) {
+                const frameIndex = Math.min(totalExportFrames - 1, Math.round((time - range.startSec) * exportFps));
+                drawFrame(exportFrames[frameIndex].dataPoint);
+                onProgress?.(Math.min(99, (time - range.startSec) / (range.endSec - range.startSec) * 99));
+              }
+            });
+            recorder.stop();
+            await withVideoDeadline(recorded, { signal, timeoutMs: 10000, message: '動画の録画を完了できませんでした。' });
+            exportMimeType = recorder.mimeType || recording.mimeType;
+            exportBlob = new Blob(chunks, { type: exportMimeType });
+          } finally {
+            exportVideoElement.pause();
+            if (recorder && recorder.state !== 'inactive') recorder.stop();
+            stream.getTracks().forEach(track => track.stop());
           }
         }
-
-        return {
-          blob: exportBlob,
-          mimeType: exportMimeType
-        };
-
+        signal.throwIfAborted();
+        if (!exportBlob?.size) throw new Error('動画を生成できませんでした。');
+        return { blob: exportBlob, mimeType: exportMimeType };
       } finally {
-        // ── 必ずオフスクリーン資源を解放 ─────────────────────────────────────
-        cleanupRecorderListeners?.();
         exportVideoElement.pause();
         exportVideoElement.removeAttribute('src');
-        exportVideoElement.load();
-        if (exportVideoElement.parentNode) {
-          exportVideoElement.parentNode.removeChild(exportVideoElement);
+        if (exportVideoUrl) {
+          exportVideoElement.load();
+          exportVideoElement.remove();
+          URL.revokeObjectURL(exportVideoUrl);
         }
-        // exportVideoUrl は fetch() で作成した専用 ObjectURL。必ず revoke する。
-        // videoFileUrl と同じ URL の場合（フォールバック時）は revoke しない。
-        if (exportVideoUrl && exportVideoUrl !== videoFileUrl) {
-          try { URL.revokeObjectURL(exportVideoUrl); } catch (_) {}
-          exportVideoUrl = null;
-        }
+        videoExportController = null;
         isGeneratingAnalyzedPreview = false;
+        if (cancelButton) cancelButton.hidden = true;
         syncPhoneStageActions();
-
-        // ── メインvideoElementの onended を再登録 ────────────────────────────
-        // try ブロックでは videoElement.pause() + onended=null のみ実行。
-        // videoElement.src は変更していないため、load() を呼ぶ必要はない。
-        // load() を呼ぶと iOS Safari が loadedmetadata/canplay/error イベントを発火させ
-        // loadVideoFile の catch ブロックに伝搬して画面リセットを引き起こす。
-        //
-        // onended ハンドラーをここで再登録することで、次回の解析完了時に
-        // finalizeSession()/stopAllProcessing() が正しく実行される。
-        dbgLog('[renderAnalyzedVideoBlob] finally: re-registering onended. videoFileUrl=' + (videoFileUrl ? 'YES' : 'null') + ' isAnalyzing=' + isAnalyzing + ' currentOnended=' + (videoElement.onended ? 'set' : 'null'));
-        // isAnalyzing=true の場合は startAnalysis() が既に onended を登録しているため
-        // ここでの再登録は不要（かつ上書きすると解析が壊れる）。
-        // isAnalyzing=false でかつ onended が未登録の場合のみ再登録する。
-        if (videoElement && videoFileUrl && !videoElement.onended && !isAnalyzing) {
-          videoElement.onended = async () => {
-            dbgLog('[onended-restored] fired! isAnalyzing=' + isAnalyzing + ' analysisData=' + analysisData.length);
-            videoElement.onended = null;
-            if (isAnalyzing) {
-              await finalizeSession();
-              stopAllProcessing();
-              if (videoFileUrl && analysisData.length > 0) {
-                showNotification('解析完了！', 'success');
-                if (deviceMode === 'phone') {
-                  setTimeout(async () => {
-                    dbgLog('[AutoPreview] 200ms setTimeout fired (restored handler), calling ensureAnalyzedPreviewReady');
-                    try {
-                      await ensureAnalyzedPreviewReady({ notify: false });
-                      dbgLog('[AutoPreview] SUCCESS (restored handler)');
-                      showNotification('解析プレビューを表示しました。下にスクロールして確認できます。', 'success');
-                    } catch (e) {
-                      dbgLog('[AutoPreview] FAILED (restored handler): code=' + e?.code + ' msg=' + e?.message);
-                      console.warn('[AutoPreview] 自動プレビュー生成に失敗 phoneFlowView=' + phoneFlowView + ' analysisData.length=' + analysisData.length, e);
-                    }
-                  }, 200);
-                }
-              } else if (videoFileUrl && analysisData.length === 0) {
-                showNotification('解析データが取得できませんでした。動画に人物が映っているか確認してください。', 'warning');
-              }
-            }
-          };
-          dbgLog('[renderAnalyzedVideoBlob] finally: onended handler re-registered');
-        } else {
-          dbgLog('[renderAnalyzedVideoBlob] finally: skip re-register onended. videoElement=' + !!videoElement + ' videoFileUrl=' + !!videoFileUrl + ' onended=' + (videoElement?.onended ? 'set' : 'null'));
-        }
       }
     }
 
-    async function ensureAnalyzedPreviewReady({ notify = true, onProgress = null } = {}) {
-      dbgLog('[ensurePreview] start hasBlob=' + !!analyzedPreviewBlob + ' hasUrl=' + !!analyzedPreviewUrl + ' analysisData=' + analysisData.length + ' phoneFlowView=' + phoneFlowView);
-      if (analyzedPreviewBlob && analyzedPreviewUrl) {
-        return {
-          blob: analyzedPreviewBlob,
-          mimeType: analyzedPreviewMimeType || analyzedPreviewBlob.type || 'video/webm'
-        };
+    async function ensureAnalyzedPreviewReady({ onProgress = null, mode = 'overlay' } = {}) {
+      if (mode === 'skeleton' && skeletonPreview) return skeletonPreview;
+      if (mode === 'overlay' && analyzedPreviewBlob && analyzedPreviewUrl) {
+        return { blob: analyzedPreviewBlob, mimeType: analyzedPreviewMimeType };
       }
 
-      const result = await renderAnalyzedVideoBlob({ showStartMessage: false, onProgress });
-      dbgLog('[ensurePreview] renderBlob DONE. phoneFlowView=' + phoneFlowView + ' videoFileUrl=' + (videoFileUrl ? 'YES' : 'null'));
-      analyzedPreviewBlob = result.blob;
-      analyzedPreviewMimeType = result.mimeType;
-      analyzedPreviewUrl = revokePreviewUrl(analyzedPreviewUrl);
-      analyzedPreviewUrl = URL.createObjectURL(result.blob);
-      dbgLog('[ensurePreview] syncPhoneVideoPreviews. phoneFlowView=' + phoneFlowView);
-      syncPhoneVideoPreviews();
+      const result = await renderAnalyzedVideoBlob({ onProgress, mode });
+      if (mode === 'skeleton') {
+        skeletonPreview = result;
+      } else {
+        analyzedPreviewBlob = result.blob;
+        analyzedPreviewMimeType = result.mimeType;
+        revokePreviewUrl(analyzedPreviewUrl);
+        analyzedPreviewUrl = URL.createObjectURL(result.blob);
+        syncPhoneVideoPreviews();
+      }
       return result;
     }
 
     async function saveAnalyzedVideo() {
-      if (!videoFileUrl) {
-        showNotification('動画ファイルがありません', 'error');
-        return;
-      }
-
-      if (analysisData.length === 0) {
-        showNotification('解析データがありません。まず動画を解析してください。', 'error');
-        return;
-      }
-
-      // ── すべての「解析動画」ボタンの表示を生成中に切り替える ─────────────
-      const analyzedBtns = [
-        document.getElementById('btn-save-analyzed-video'),
-        document.getElementById('btn-phone-analyzed-video'),
-        document.getElementById('btn-phone-stage-save')
-      ].filter(Boolean);
-
-      const origTexts = analyzedBtns.map(b => b.textContent);
-      analyzedBtns.forEach(b => {
-        b.disabled = true;
-        b.textContent = '⏳ 生成中… 0%';
-      });
-
-      // プログレスバー付き永続通知を表示
-      const progressNotif = showPersistentProgressNotification('解析動画を生成中');
+      if (isSavingAnalyzedVideo || isGeneratingAnalyzedPreview) return;
+      const mode = getSelectedVideoExportMode();
+      const patient = currentSession?.patientId;
+      const date = new Date(analysisStartEpochMs);
+      const ready = mode === 'skeleton' ? Boolean(skeletonPreview) : Boolean(analyzedPreviewBlob);
+      isSavingAnalyzedVideo = true;
+      const progress = ready ? null : showPersistentProgressNotification('解析動画を生成中');
       try {
         const { blob, mimeType } = await ensureAnalyzedPreviewReady({
-          notify: false,
-          onProgress: (pct) => {
-            progressNotif.setProgress(pct);
-            analyzedBtns.forEach(b => { b.textContent = `⏳ 生成中… ${Math.round(pct)}%`; });
-          }
+          mode,
+          onProgress: pct => progress?.setProgress(pct)
         });
-
-        progressNotif.finish('解析動画の生成が完了しました。');
-
-        const videoFilename = buildAnalyzedVideoFilename({ patientId, mimeType });
-        const shareResult = await shareOrDownloadBlob({
-          blob,
-          filename: videoFilename,
-          URLRef: URL,
-          documentRef: document,
-          navigatorRef: navigator
-        });
-
-        if (shareResult === 'shared') {
-          showNotification('共有シートを開きました。「ファイルに保存」などで保存してください。', 'success');
-        } else {
-          showNotification('解析動画を保存しました', 'success');
+        if (!ready && _isIOSShareAvailable) {
+          progress?.finish('生成しました。保存ボタンをもう一度押して共有してください。');
+          return;
         }
+        progress?.dismiss();
+        const filename = buildAnalyzedVideoFilename({ patientId: patient, mimeType, date, mode });
+        const result = await shareOrDownloadBlob({ blob, filename });
+        showNotification(result === 'shared' ? '共有が完了しました。' : '解析動画のダウンロードを開始しました。', 'success');
       } catch (error) {
-        progressNotif.dismiss();
-        // ボタンを元の表示に戻す
-        analyzedBtns.forEach((b, i) => {
-          b.textContent = origTexts[i];
-          b.disabled = false;
-        });
-        if (error?.code === 'ANALYZED_PREVIEW_BUSY') {
-          showNotification(error.message, 'warning');
-          return;
-        }
-        // ユーザーが共有シートをキャンセルした場合はエラー通知不要
+        progress?.dismiss();
         if (error?.name === 'AbortError') {
-          showNotification('共有をキャンセルしました', 'info');
-          return;
+          showNotification('操作をキャンセルしました。', 'info');
+        } else {
+          console.warn('[Export] Unable to generate or save video:', error);
+          showNotification('解析動画を保存できませんでした。' + (error.message || ''), 'error');
         }
-        console.error('[Save Analyzed Video] Error:', error);
-        showNotification('解析動画の保存に失敗しました: ' + error.message, 'error');
-        return;
+      } finally {
+        isSavingAnalyzedVideo = false;
+        syncPhoneQuickActions();
       }
-
-      // 成功時はボタンを元テキストに戻す（disabledは syncPhoneStageActions に任せる）
-      analyzedBtns.forEach((b, i) => { b.textContent = origTexts[i]; });
-      syncPhoneQuickActions();
     }
 
     function exportCSV() {
-      if (analysisData.length === 0) {
-        showNotification('エクスポートするデータがありません', 'error');
-        return;
-      }
-      const csv = buildAnalysisCsv(analysisData);
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const result = completedResult;
+      if (!result || isAnalyzing) return;
+      const csv = buildAnalysisCsv(result.frames, {
+        calibratedSpeed: result.summary.avgSpeed,
+        videoStartSec: result.url ? result.videoStartSec : null
+      });
       downloadBlobFile({
-        blob,
-        filename: buildCsvExportFilename({
-          patientId,
-          date: new Date()
-        }),
-        URLRef: URL,
-        documentRef: document,
-        revokeDelayMs: 100
+        blob: new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
+        filename: buildCsvExportFilename({ patientId: result.context.patientId, date: new Date(result.context.timestamp) }),
+        revokeDelayMs: 1000
       });
       showNotification('CSVエクスポート完了', 'success');
     }
 
+    let reportSession = null;
+    const reportCharts = [];
+    let isSavingPdf = false;
+
     async function exportReportToPDF() {
+      if (!reportSession || isSavingPdf) return;
+      isSavingPdf = true;
+      syncWorkflowUi();
+      const result = reportSession;
+      const button = workflowEl('btn-report-pdf');
+      button.disabled = true;
       try {
-        showNotification('PDF生成中...', 'info');
-
-        const element = document.getElementById('report-preview');
-
-        // Use html2canvas to capture the report
-        const canvas = await html2canvas(element, {
-          scale: 2,
+        const { jsPDF } = window.jspdf ?? {};
+        if (!jsPDF || typeof window.html2canvas !== 'function') {
+          throw new Error('PDF保存用ライブラリを読み込めませんでした。接続を確認してください。');
+        }
+        showNotification('PDFを作成中…', 'info');
+        const canvas = await window.html2canvas(workflowEl('report-preview'), {
+          scale: Math.min(2, 15000 / Math.max(1, workflowEl('report-preview').scrollHeight)),
           useCORS: true,
           logging: false,
           backgroundColor: '#ffffff'
         });
-
-        const imgData = canvas.toDataURL('image/png');
-
-        const { jsPDF } = window.jspdf;
-        const pdf = new jsPDF('p', 'mm', 'a4');
+        const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
         const layout = buildPdfImageLayout({
-          canvasWidth: canvas.width,
-          canvasHeight: canvas.height,
-          pageWidth: pdf.internal.pageSize.getWidth(),
-          pageHeight: pdf.internal.pageSize.getHeight(),
-          margin: 10
+          canvasWidth: canvas.width, canvasHeight: canvas.height,
+          pageWidth: pdf.internal.pageSize.getWidth(), pageHeight: pdf.internal.pageSize.getHeight(), margin: 10
         });
-        applyPdfImageLayout({
-          pdf,
-          imgData,
-          layout
-        });
-
-        // Generate filename
-        const filename = buildPdfReportFilename({
-          patientId,
-          date: new Date()
-        });
-
-        pdf.save(filename);
+        applyPdfImageLayout({ pdf, canvas, layout });
+        pdf.save(buildPdfReportFilename({ patientId: result.context.patientId, date: new Date(result.context.timestamp) }));
         showNotification('PDF保存完了', 'success');
       } catch (error) {
-        console.error('PDF export error:', error);
-        showNotification('PDF生成エラー', 'error');
-      }
+        console.error('[PDF] Export failed:', error);
+        showNotification(error.message || 'PDFを保存できませんでした。', 'error');
+      } finally { isSavingPdf = false; button.disabled = false; syncWorkflowUi(); }
     }
 
-    let reportCharts = { knee: null, hip: null, timeline: null };
-
-    function renderReportCharts(avgLeftKnee, avgRightKnee, avgLeftHip, avgRightHip, avgLeftAnkle, avgRightAnkle, reportPlane, kneePeaks) {
-      // Destroy existing charts to prevent memory leaks
-      if (reportCharts.knee) reportCharts.knee.destroy();
-      if (reportCharts.hip) reportCharts.hip.destroy();
-      if (reportCharts.timeline) reportCharts.timeline.destroy();
-
-      // 前額面では関節角度チャートは表示しない（矢状面のみ）
-      if (reportPlane === 'sagittal') {
-        // ── 膝関節グループバーチャート（平均 + ピーク） ──────────────────
-        const kneeCtx = document.getElementById('report-knee-chart');
-        if (kneeCtx) {
-          // ピーク値（kneePeaks 有効時）
-          const hasPeaks = kneePeaks && (kneePeaks.leftStrideCount >= 2 || kneePeaks.rightStrideCount >= 2);
-          const leftSwing  = hasPeaks ? kneePeaks.leftSwingPeakMedian  : null;
-          const rightSwing = hasPeaks ? kneePeaks.rightSwingPeakMedian : null;
-          const leftExt    = hasPeaks ? kneePeaks.leftStanceMinMedian  : null;
-          const rightExt   = hasPeaks ? kneePeaks.rightStanceMinMedian : null;
-
-          const datasets = [
-            {
-              label: '平均角度',
-              data: [avgLeftKnee, avgRightKnee],
-              backgroundColor: ['rgba(59,130,246,0.6)', 'rgba(239,68,68,0.6)'],
-              borderColor:     ['#3b82f6', '#ef4444'],
-              borderWidth: 1,
-              borderRadius: 3
-            }
-          ];
-          if (hasPeaks) {
-            datasets.push({
-              label: '遊脚最大屈曲',
-              data: [leftSwing ?? 0, rightSwing ?? 0],
-              backgroundColor: ['rgba(16,185,129,0.7)', 'rgba(245,158,11,0.7)'],
-              borderColor:     ['#10b981', '#f59e0b'],
-              borderWidth: 1,
-              borderRadius: 3
-            });
-            datasets.push({
-              label: '立脚最小伸展',
-              data: [leftExt ?? 0, rightExt ?? 0],
-              backgroundColor: ['rgba(139,92,246,0.5)', 'rgba(236,72,153,0.5)'],
-              borderColor:     ['#8b5cf6', '#ec4899'],
-              borderWidth: 1,
-              borderRadius: 3
-            });
-          }
-
-          // Y軸の上限をデータの最大値から動的に決定（最低でも90°）
-          const kneeDataValues = datasets.flatMap(ds => ds.data).filter(v => Number.isFinite(v) && v > 0);
-          const kneeYMax = Math.ceil(Math.max(90, ...kneeDataValues) / 10) * 10 + 10;
-          reportCharts.knee = new Chart(kneeCtx, {
-            type: 'bar',
-            data: { labels: ['左膝', '右膝'], datasets },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              layout: { padding: { top: hasPeaks ? 8 : 4 } },
-              plugins: {
-                legend: { display: hasPeaks, position: 'top', labels: { font: { size: 10 }, boxWidth: 10, padding: 4 } },
-                title: { display: true, text: hasPeaks ? '膝関節角度（平均・遊脚屈曲・立脚伸展）' : '膝関節平均角度', font: { size: 11 }, padding: { bottom: 4 } }
-              },
-              scales: {
-                x: { stacked: false },
-                y: {
-                  beginAtZero: true,
-                  suggestedMax: kneeYMax,
-                  title: { display: true, text: '角度 (°)', font: { size: 10 } }
-                }
-              }
-            }
-          });
+    function renderReportCharts(result) {
+      while (reportCharts.length) reportCharts.pop().destroy();
+      const container = workflowEl('report-preview');
+      if (typeof window.Chart !== 'function') {
+        for (const canvas of container.querySelectorAll('canvas')) {
+          const notice = document.createElement('p');
+          notice.textContent = 'グラフを読み込めませんでした。数値はこのレポートまたはCSVで確認できます。';
+          canvas.replaceWith(notice);
         }
-
-        // ── 股関節バーチャート（注記付き） ──────────────────────────────
-        const hipCtx = document.getElementById('report-hip-chart');
-        if (hipCtx) {
-          const hipDataValues = [avgLeftHip, avgRightHip].filter(v => Number.isFinite(v) && v > 0);
-          const hipYMax = Math.ceil(Math.max(60, ...hipDataValues) / 10) * 10 + 10;
-          reportCharts.hip = new Chart(hipCtx, {
-            type: 'bar',
-            data: {
-              labels: ['左', '右'],
-              datasets: [{
-                label: '体幹-大腿角度 (°)',
-                data: [avgLeftHip, avgRightHip],
-                backgroundColor: ['rgba(16,185,129,0.6)', 'rgba(245,158,11,0.6)'],
-                borderColor:     ['#10b981', '#f59e0b'],
-                borderWidth: 1,
-                borderRadius: 3
-              }]
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              layout: { padding: { top: 4 } },
-              plugins: {
-                legend: { display: false },
-                title: { display: true, text: '股関節角度（肩-股-膝 参考値）', font: { size: 11 }, padding: { bottom: 4 } }
-              },
-              scales: {
-                y: {
-                  beginAtZero: true,
-                  suggestedMax: hipYMax,
-                  title: { display: true, text: '角度 (°)', font: { size: 10 } }
-                }
-              }
-            }
-          });
-        }
-      } // end sagittal-only charts
-
-      // ── 時系列チャート ──────────────────────────────────────────────────
-      const timelineCtx = document.getElementById('report-timeline-chart');
-      if (timelineCtx) {
-        const step = Math.max(1, Math.floor(analysisData.length / 100));
-        const sampledData = analysisData.filter((_, i) => i % step === 0);
-        const isSagittal = reportPlane === 'sagittal';
-
-        const timelineDatasets = [
-          {
-            label: '歩行速度 (m/s)',
-            data: sampledData.map(d => d.speed),
-            borderColor: '#3b82f6',
-            backgroundColor: 'rgba(59,130,246,0.1)',
-            tension: 0.4,
-            yAxisID: 'y',
-            pointRadius: 0
-          },
-          {
-            label: '対称性 (%)',
-            data: sampledData.map(d => d.symmetry),
-            borderColor: '#10b981',
-            backgroundColor: 'rgba(16,185,129,0.1)',
-            tension: 0.4,
-            yAxisID: 'y1',
-            pointRadius: 0
-          }
-        ];
-
-        // 矢状面では左右膝角度を追加表示
-        if (isSagittal) {
-          timelineDatasets.push({
-            label: '左膝角度 (°)',
-            data: sampledData.map(d => d.leftKnee),
-            borderColor: '#8b5cf6',
-            backgroundColor: 'rgba(139,92,246,0.05)',
-            tension: 0.3,
-            yAxisID: 'y2',
-            pointRadius: 0,
-            borderDash: [4, 2]
-          });
-          timelineDatasets.push({
-            label: '右膝角度 (°)',
-            data: sampledData.map(d => d.rightKnee),
-            borderColor: '#ec4899',
-            backgroundColor: 'rgba(236,72,153,0.05)',
-            tension: 0.3,
-            yAxisID: 'y2',
-            pointRadius: 0,
-            borderDash: [4, 2]
-          });
-        }
-
-        // Y軸レンジを実データから動的に決定（間引き後のサンプルと全データ両方を参照）
-        // 間引きによるピーク見逃しを防ぐため、全analysisDataから最大値を計算
-        const allSpeedValues = analysisData.map(d => d.speed).filter(v => v > 0);
-        const speedMax = allSpeedValues.length > 0
-          ? Math.ceil(Math.max(2, ...allSpeedValues) * 10) / 10 + 0.3
-          : 2.5;
-        const allKneeValues = isSagittal
-          ? analysisData.flatMap(d => [d.leftKnee, d.rightKnee]).filter(v => v > 0)
-          : [];
-        const kneeMax = allKneeValues.length > 0
-          ? Math.ceil(Math.max(90, ...allKneeValues) / 10) * 10 + 15
-          : 120;
-        // 対称性は理論上0-100だが、念のため実データの最大値も確認
-        const allSymValues = analysisData.map(d => d.symmetry).filter(v => v != null);
-        const symMax = allSymValues.length > 0
-          ? Math.min(100, Math.max(100, Math.ceil(Math.max(...allSymValues) / 10) * 10))
-          : 100;
-
-        const timelineScales = {
-          x: { title: { display: true, text: '経過時間', font: { size: 10 } }, ticks: { maxTicksLimit: 10 } },
-          y: {
-            type: 'linear', display: true, position: 'left',
-            title: { display: true, text: '速度 (m/s)', font: { size: 10 } },
-            min: 0,
-            suggestedMax: speedMax  // データがspeedMaxを超えた場合は自動拡張
-          },
-          y1: {
-            type: 'linear', display: true, position: 'right',
-            title: { display: true, text: '対称性 (%)', font: { size: 10 } },
-            min: 0,
-            suggestedMax: symMax,
-            grid: { drawOnChartArea: false }
-          }
-        };
-
-        if (isSagittal) {
-          timelineScales.y2 = {
-            type: 'linear', display: true, position: 'right',
-            title: { display: true, text: '膝角度 (°)', font: { size: 10 } },
-            min: 0,
-            suggestedMax: kneeMax,  // データがkneeMaxを超えた場合は自動拡張
-            grid: { drawOnChartArea: false }
-          };
-        }
-
-        reportCharts.timeline = new Chart(timelineCtx, {
-          type: 'line',
-          data: {
-            labels: sampledData.map(d => (((d.elapsedMs ?? d.timestamp ?? 0) / 1000).toFixed(1) + 's')),
-            datasets: timelineDatasets
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-              title: { display: false },
-              legend: { display: true, position: 'top', labels: { font: { size: 10 }, boxWidth: 10, padding: 6 } }
-            },
-            scales: timelineScales
-          }
-        });
+        return;
       }
+      const sagittal = result.context.plane === 'sagittal';
+      const definitions = {
+        leftKnee: ['左膝の屈曲 (°)', '#2563eb'], rightKnee: ['右膝の屈曲 (°)', '#c2410c'],
+        leftHip: ['左 体幹–大腿 (°)', '#2563eb'], rightHip: ['右 体幹–大腿 (°)', '#c2410c'],
+        cadence: ['ケイデンス (歩/分)', '#047857'], symmetry: ['対称性 (%)', '#6d28d9'],
+        trunk: ['体幹側方傾斜 (°)', '#b45309']
+      };
+      function draw(id, keys) {
+        const canvas = container.querySelector('#' + id);
+        if (!canvas) return;
+        const datasets = keys.map(key => {
+          const [label, borderColor] = definitions[key];
+          const data = [];
+          let lastTime;
+          for (const frame of result.frames) {
+            const time = frame.elapsedMs / 1000;
+            if (lastTime !== undefined && (time - lastTime) * 1000 > result.maxGapMs) {
+              data.push({ x: (time + lastTime) / 2, y: null });
+            }
+            data.push({ x: time, y: Number.isFinite(frame[key]) ? frame[key] : null });
+            lastTime = time;
+          }
+          return { label, data, borderColor, borderWidth: 1.5, pointRadius: 0, spanGaps: false };
+        }).filter(dataset => dataset.data.some(point => point.y !== null));
+        if (!datasets.length) {
+          const notice = document.createElement('p');
+          notice.textContent = 'この区間には表示できる計測値がありません。';
+          canvas.replaceWith(notice);
+          return;
+        }
+        reportCharts.push(new window.Chart(canvas, {
+          type: 'line',
+          data: { datasets },
+          options: {
+            animation: false, parsing: false, normalized: true,
+            responsive: true,
+            scales: { x: { type: 'linear', title: { display: true, text: '解析開始からの秒数' }, ticks: { maxTicksLimit: 8 } } }
+          }
+        }));
+      }
+      if (sagittal) {
+        draw('report-knee-chart', ['leftKnee', 'rightKnee']);
+        draw('report-hip-chart', ['leftHip', 'rightHip']);
+      }
+      draw('report-timeline-chart', sagittal ? ['cadence'] : ['cadence', 'symmetry', 'trunk']);
     }
 
     function generateReport() {
-      if (analysisData.length === 0) {
-        showNotification('レポート生成するデータがありません', 'error');
-        return;
-      }
-
-      const summary = createReportSummary({
-        analysisData,
-        analysisPlane,
-        currentPlane,
-        patientId,
-        stepCount,
-        sessionTimestamp: analysisStartEpochMs,
-        captureMode: getAnalysisSourceMode() === 'video' ? 'video' : 'camera',
-        totalProcessedFrames: analysisFrameCount,
-        gaitEvents,
-        appVersion: APP_VERSION_LABEL,
-        kneePeaks: kneePeakTracker.getSummary(),
-        // Bug#7修正: 解析開始時に生成した共通セッションIDを渡すことで
-        // DB保存（buildSessionRecord）とレポート表示で同一IDを使用する。
-        sessionId: currentSessionId || undefined
-      });
-
-      const reportHTML = buildReportHtml(summary);
-
-      setReportHtml({
-        documentRef: document,
-        reportHTML
-      });
-
-      setTimeout(() => {
-        renderReportCharts(summary.avgLeftKnee, summary.avgRightKnee, summary.avgLeftHip, summary.avgRightHip, summary.avgLeftAnkle, summary.avgRightAnkle, summary.reportPlane, summary.kneePeaks);
-      }, 100);
-
+      if (!completedResult || isAnalyzing) return;
+      reportSession = completedResult;
+      while (reportCharts.length) reportCharts.pop().destroy();
+      setReportHtml({ documentRef: document, reportHTML: buildReportHtml(reportSession.summary) });
       openReportModal({ documentRef: document });
-      showNotification('レポートを表示しました', 'success');
+      try { renderReportCharts(reportSession); }
+      catch (error) {
+        console.error('[Report] Chart rendering failed:', error);
+        showNotification('一部のグラフを表示できませんでした。', 'warning');
+      }
     }
 
     restoreScreenState({
       documentRef: document,
-      hasConsented: hasStoredConsent({ localStorageRef: localStorage })
+      hasConsented: hasStoredConsent()
     });
 
     document.getElementById('consent-btn').addEventListener('click', () => {
-      persistConsent({ localStorageRef: localStorage });
+      if (!persistConsent()) showNotification('同意内容はこのタブを閉じるまで保持されます。', 'info');
       showPatientScreen({ documentRef: document });
     });
 
@@ -4895,7 +4010,6 @@
     const patientIdError = document.getElementById('patient-id-error');
 
     const storedPatient = buildStoredPatientIdState({
-      localStorageRef: localStorage,
       validatePatientId
     });
     if (storedPatient.value) {
@@ -4914,18 +4028,25 @@
     });
 
     document.getElementById('patient-display').addEventListener('click', () => {
-      const newId = prompt('対象者IDを変更してください（匿名コードのみ）:', patientId);
-      if (newId && newId.trim() !== '') {
-        const validation = validatePatientId(newId);
-        if (!validation.valid) {
-          showNotification(validation.error, 'error');
-          return;
-        }
-        patientId = newId.trim();
-        persistPatientId({ localStorageRef: localStorage, patientId });
-        document.getElementById('patient-display').textContent = formatPatientDisplay(patientId);
-        showNotification('対象者IDを変更しました', 'success');
-      }
+      if (analysisBusy() || clearingData) return;
+      const next = prompt('新しい対象者の匿名IDを入力してください。', patientId)?.trim();
+      if (!next || next === patientId) return;
+      const validation = validatePatientId(next);
+      if (!validation.valid) { showNotification(validation.error, 'error'); return; }
+      if (completedResult && !confirm('対象者を切り替えると、画面上の動画と結果を閉じます。切り替えますか？')) return;
+      historyPanel.close();
+      releaseCamera();
+      clearLoadedVideoState();
+      originalPreviewUrl = null;
+      if (recordedVideoBlob) discardRecordedVideo();
+      prepareForNewCaptureSession({ resetCharts: true });
+      captureSetup.resetConditions();
+      syncVideoSetup();
+      patientId = next;
+      persistPatientId({ patientId });
+      document.getElementById('patient-display').textContent = formatPatientDisplay(patientId);
+      syncWorkflowUi();
+      showNotification('対象者IDを変更しました', 'success');
     });
 
     patientSubmitBtn.addEventListener('click', async () => {
@@ -4936,15 +4057,14 @@
       }
 
       patientId = patientIdInput.value.trim();
-      persistPatientId({ localStorageRef: localStorage, patientId });
+      persistPatientId({ patientId });
       document.getElementById('patient-display').textContent = formatPatientDisplay(patientId);
       showMainApp({ documentRef: document, fpsDisplay });
       try {
-        await initPoseLandmarker();
-        chartController.initCharts(); // Initialize charts immediately in static state
+        chartController.initCharts();
         resizeCanvas();
         syncOrientationWarning();
-        showNotification('初期化完了', 'success');
+        syncWorkflowUi();
       } catch (error) {
         console.error('Init error:', error);
         if (error?.code !== 'POSE_INIT_FAILED') {
@@ -4983,9 +4103,7 @@
       // Check if camera is already on (button says "カメラOFF")
       if (btnCamera.textContent.includes('OFF')) {
         // Turn camera off
-        if (isAnalyzing) {
-          stopAllProcessing();
-        }
+        if (isAnalyzing) await completeAnalysis({ reason: 'stopped' });
         releaseCamera();
         showNotification('カメラを停止しました', 'success');
       } else {
@@ -5017,8 +4135,7 @@
       try {
         if (getAnalysisSourceMode() === 'video') {
           if (isAnalyzing) {
-            // Stop analysis
-            stopAllProcessing();
+            await completeAnalysis({ reason: 'stopped' });
           } else {
             // Start analysis
             await startAnalysis();
@@ -5026,10 +4143,10 @@
         }
         // Camera mode: start/stop recording
         else {
-          if (isRecording) {
-            stopRecording();
-          } else {
-            startRecording();
+          if (isRecording || isAnalyzing) {
+            await completeAnalysis({ reason: 'stopped' });
+          } else if (videoElement.srcObject) {
+            await startRecording();
           }
         }
       } finally {
@@ -5039,11 +4156,25 @@
     }
 
     document.getElementById('btn-record').addEventListener('click', handleRecordAction);
+    workflowEl('btn-capture-setup').addEventListener('click', () => captureSetup.open());
+    workflowEl('btn-result-review').addEventListener('click', () => {
+      if (completedResult) resultReview.open(completedResult);
+    });
+    workflowEl('btn-phone-stop').addEventListener('click', () => { void completeAnalysis({ reason: 'stopped' }); });
+    workflowEl('btn-session-history').addEventListener('click', openDataSettingsMenu);
+    workflowEl('btn-cancel-video-export').addEventListener('click', () => cancelAnalyzedVideoGeneration());
+    for (const id of ['video-export-mode', 'quick-video-export-mode']) {
+      workflowEl(id).addEventListener('change', event => {
+        workflowEl('video-export-mode').value = workflowEl('quick-video-export-mode').value = event.target.value;
+      });
+    }
 
     document.getElementById('btn-save-recording').addEventListener('click', saveRecordedVideo);
     document.getElementById('btn-discard-recording').addEventListener('click', discardRecordedVideo);
     document.getElementById('btn-save-analyzed-video').addEventListener('click', saveAnalyzedVideo);
     document.getElementById('btn-report-print').addEventListener('click', () => window.print());
+    window.addEventListener('beforeprint', () => { if (reportSession && workflowEl('report-modal').classList.contains('show')) prepareReportForPrint({ documentRef: document }); });
+    window.addEventListener('afterprint', () => clearPrintedReport({ documentRef: document }));
     document.getElementById('btn-report-pdf').addEventListener('click', exportReportToPDF);
     document.getElementById('btn-report-close').addEventListener('click', () => {
       closeReportModal({ documentRef: document });
@@ -5094,6 +4225,7 @@
     refreshCameraOptions().catch(() => {});
 
     cameraSelect.addEventListener('change', async () => {
+      const previous = { ...cameraPreference };
       const value = cameraSelect.value;
       if (value.startsWith('device:')) {
         cameraPreference.deviceId = value.slice('device:'.length);
@@ -5106,8 +4238,13 @@
         return;
       }
 
-      await startCamera({ showSuccessNotification: false });
-      showNotification('選択したカメラに切り替えました', 'success');
+      const switched = await startCamera({ showSuccessNotification: false });
+      if (switched) {
+        showNotification('カメラの設定を更新しました。', 'success');
+      } else {
+        Object.assign(cameraPreference, previous);
+        cameraSelect.value = previous.deviceId ? 'device:' + previous.deviceId : previous.facingMode;
+      }
     });
 
     toggleChartsButton.addEventListener('click', () => {
@@ -5138,27 +4275,17 @@
     window.addEventListener('orientationchange', handleViewportChange);
     window.visualViewport?.addEventListener('resize', handleViewportChange);
 
-    setInterval(async () => {
-      if (!isRecording && !isAnalyzing && getAnalysisSourceMode() === 'idle') {
-        // No-op: avoid close() which causes WebGL context loss on next use.
-        // If poseLandmarker is null for some reason, re-init it.
-        if (!poseLandmarker) {
-          await initPoseLandmarker();
-        }
-      }
-    }, 300000);
-
     window.addEventListener('online', () => {
       showNotification('オンラインに復帰しました', 'success');
     });
 
     window.addEventListener('offline', () => {
-      showNotification('オフラインモードで動作中（初回起動済みのため、分析機能は正常に動作します）', 'info');
+      showNotification('接続が切れました。再読み込みや一部の出力にはインターネット接続が必要です。', 'info');
     });
 
     if (!navigator.onLine) {
       setTimeout(() => {
-        showNotification('オフラインモードで動作中', 'info');
+        showNotification('インターネット接続を確認してください。', 'info');
       }, 2000);
     }
   </script>

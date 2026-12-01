@@ -36,15 +36,15 @@ export const LM = {
 
 export function createInitialEmaValues() {
   return {
-    speed: 0,
-    cadence: 0,
-    leftKnee: 0,
-    rightKnee: 0,
-    leftHip: 0,
-    rightHip: 0,
-    leftAnkle: 0,
-    rightAnkle: 0,
-    trunk: 0,
-    pelvis: 0
+    speed: null,
+    cadence: null,
+    leftKnee: null,
+    rightKnee: null,
+    leftHip: null,
+    rightHip: null,
+    leftAnkle: null,
+    rightAnkle: null,
+    trunk: null,
+    pelvis: null
   };
 }

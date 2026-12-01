@@ -3,8 +3,14 @@ import { evaluateDifferenceStatus } from './summary.js';
 import { renderFrontalPrimaryMetrics } from './templates/frontal.js';
 import { renderSagittalPrimaryMetrics } from './templates/sagittal.js';
 
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character]);
+}
+
 function renderMetricValueCell(value, available) {
-  return available ? value.toFixed(1) : '未計算';
+  return available && Number.isFinite(value) ? value.toFixed(1) : '未計測';
 }
 
 function renderPrimaryMetrics(summary) {
@@ -32,7 +38,7 @@ function renderDetailRows(summary) {
       <td>${kneeBadge}</td>
     </tr>
     <tr>
-      <td>股関節</td>
+      <td>体幹–大腿</td>
       <td>${renderMetricValueCell(summary.avgLeftHip, summary.metricAvailability.leftHip)}</td>
       <td>${renderMetricValueCell(summary.avgRightHip, summary.metricAvailability.rightHip)}</td>
       <td>${hipBadge}</td>
@@ -78,36 +84,47 @@ export function buildPdfImageLayout({
     throw new Error('Invalid PDF layout input: margins leave no printable area.');
   }
 
-  const imgHeight = (canvasHeight * imgWidth) / canvasWidth;
-  const pages = [];
-
-  let remainingHeight = imgHeight;
-  let sourceOffset = 0;
-  while (remainingHeight > 0) {
-    pages.push({
-      x: margin,
-      y: margin - sourceOffset,
-      width: imgWidth,
-      height: imgHeight
-    });
-    remainingHeight -= printableHeight;
-    sourceOffset += printableHeight;
+  const scale = imgWidth / canvasWidth;
+  const imgHeight = canvasHeight * scale;
+  const sourcePageHeight = Math.floor(printableHeight / scale);
+  if (sourcePageHeight < 1) {
+    throw new Error('Invalid PDF layout input: one source pixel exceeds the printable area.');
   }
 
-  return {
-    imgWidth,
-    imgHeight,
-    printableHeight,
-    pages
-  };
+  const pages = [];
+  for (let sourceY = 0; sourceY < canvasHeight; sourceY += sourcePageHeight) {
+    const sourceHeight = Math.min(sourcePageHeight, canvasHeight - sourceY);
+    pages.push({
+      x: margin,
+      y: margin,
+      width: imgWidth,
+      height: sourceHeight * scale,
+      sourceY,
+      sourceHeight
+    });
+  }
+
+  return { imgWidth, imgHeight, printableHeight, pages };
 }
 
-export function applyPdfImageLayout({ pdf, imgData, layout, format = 'PNG' }) {
+export function applyPdfImageLayout({ pdf, canvas, layout, format = 'PNG', createPageCanvas = () => canvas.ownerDocument.createElement('canvas') }) {
+  const singlePage = layout.pages.length === 1;
+  const pageCanvas = singlePage ? canvas : createPageCanvas();
+  if (!singlePage) pageCanvas.width = canvas.width;
+
   layout.pages.forEach((page, index) => {
-    if (index > 0) {
-      pdf.addPage();
+    if (!singlePage) {
+      pageCanvas.height = page.sourceHeight;
+      const context = pageCanvas.getContext('2d');
+      if (!context) throw new Error('Cannot create a PDF page canvas.');
+      context.drawImage(canvas,
+        0, page.sourceY, canvas.width, page.sourceHeight,
+        0, 0, canvas.width, page.sourceHeight);
     }
-    pdf.addImage(imgData, format, page.x, page.y, page.width, page.height);
+
+    const image = pageCanvas.toDataURL(format === 'JPEG' ? 'image/jpeg' : 'image/png');
+    if (index > 0) pdf.addPage();
+    pdf.addImage(image, format, page.x, page.y, page.width, page.height);
   });
 }
 
@@ -117,11 +134,11 @@ export function buildReportHtml(summary) {
       <div class="report-info-grid">
         <div class="report-info-item">
           <div class="report-info-label">対象者ID</div>
-          <div class="report-info-value">${summary.patientId}</div>
+          <div class="report-info-value">${escapeHtml(summary.patientId)}</div>
         </div>
         <div class="report-info-item">
           <div class="report-info-label">セッションID</div>
-          <div class="report-info-value">${summary.sessionId}</div>
+          <div class="report-info-value">${escapeHtml(summary.sessionId)}</div>
         </div>
         <div class="report-info-item">
           <div class="report-info-label">分析平面</div>
@@ -129,7 +146,7 @@ export function buildReportHtml(summary) {
         </div>
         <div class="report-info-item">
           <div class="report-info-label">分析日時</div>
-          <div class="report-info-value">${summary.sessionDateLabel}</div>
+          <div class="report-info-value">${escapeHtml(summary.sessionDateLabel)}</div>
         </div>
         <div class="report-info-item">
           <div class="report-info-label">取得モード</div>
@@ -137,12 +154,12 @@ export function buildReportHtml(summary) {
         </div>
         <div class="report-info-item">
           <div class="report-info-label">レポート版</div>
-          <div class="report-info-value">${summary.appVersion}</div>
+          <div class="report-info-value">${escapeHtml(summary.appVersion)}</div>
         </div>
       </div>
 
       <div class="report-comments" style="margin-top: 0.75rem; background: #eff6ff; border-left-color: #2563eb; color: #1e3a8a;">
-        📋 解析品質: ${summary.qualitySummary}
+        📋 解析品質: ${escapeHtml(summary.qualitySummary)}
       </div>
 
       ${renderPrimaryMetrics(summary)}
@@ -159,18 +176,16 @@ export function buildReportHtml(summary) {
       </div>
       ` : ''}
 
-      <h2>📈 時系列推移 <small style="font-size:0.72rem;color:#64748b;font-weight:normal;">${summary.reportPlane === 'sagittal' ? '※ 矢状面での歩行速度・対称性は参考値。信頼性は前額面より低い' : ''}</small></h2>
+      <h2>📈 時系列推移 <small style="font-size:0.72rem;color:#64748b;font-weight:normal;">値がない時刻は欠測です</small></h2>
       <div class="report-chart-box">
         <canvas id="report-timeline-chart" class="report-chart-mini"></canvas>
       </div>
-      ${summary.reportPlane === 'frontal' ? '' : '<p style="font-size:0.72rem;color:#94a3b8;margin:0.25rem 0 0.5rem 0;">歩行速度は股関節変位から推定。対称性は歩行イベント間隔から算出。いずれも計測誤差を含みます。</p>'}
 
       ${summary.reportPlane === 'sagittal' ? `
       <h2>🦺 関節角度詳細（全フレーム平均）</h2>
       <p style="font-size:0.72rem;color:#64748b;margin:0 0 0.5rem 0;">
-        ※ 左右差の評価基準：膝 10°・足首 5° を超える差を「やや差あり」、その2倍超を「左右差大」としています。<br>
-        全歩行フレームの平均値（立脚・遊脚混在）のため、絶対値より<strong>左右差の比較・経時変化</strong>に活用してください。<br>
-        ⚠️ <strong>股関節角度は「肩−股関節−膝」の体幹-大腿角度（参考値）</strong>です。純粋な股関節屈伸角度ではなく、体幹前傾の影響を受けます。
+        左右差は、両側を同じフレームで計測できた値から求めています。<br>
+        膝は伸展を 0° とした屈曲角です。「体幹–大腿」は肩・股関節・膝の位置から求めた参考角度です。
       </p>
       <table class="report-table">
         <thead>
@@ -178,7 +193,7 @@ export function buildReportHtml(summary) {
             <th>関節</th>
             <th>左 (°)</th>
             <th>右 (°)</th>
-            <th>左右差評価</th>
+            <th>左右差</th>
           </tr>
         </thead>
         <tbody>
@@ -189,7 +204,7 @@ export function buildReportHtml(summary) {
 
       <h2>💡 分析コメント</h2>
       <div class="report-comments">
-        ${summary.comments.map((comment) => `• ${comment}`).join('<br>')}
+        ${summary.comments.map((comment) => `• ${escapeHtml(comment)}`).join('<br>')}
       </div>
 
       <p style="text-align: center; font-size: 0.75rem; color: #475569; margin-top: 1rem;">

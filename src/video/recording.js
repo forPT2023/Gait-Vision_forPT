@@ -5,9 +5,10 @@ export function buildRecordingFilename({ patientId, mimeType, date = new Date() 
   return `gait_${patientId}_${formatCompactDate({ date })}.${extension}`;
 }
 
-export function buildAnalyzedVideoFilename({ patientId, mimeType, date = new Date() }) {
+export function buildAnalyzedVideoFilename({ patientId, mimeType, date = new Date(), mode = 'overlay' }) {
   const extension = mimeType.includes('mp4') ? 'mp4' : 'webm';
-  return `gait_analyzed_${patientId}_${formatCompactDate({ date })}.${extension}`;
+  const kind = mode === 'skeleton' ? 'skeleton' : 'analyzed';
+  return `gait_${kind}_${patientId}_${formatCompactDate({ date })}.${extension}`;
 }
 
 export function formatRecordingInfoText({ elapsedSeconds, pointCount }) {

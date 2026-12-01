@@ -205,6 +205,7 @@ export async function startCameraStreamWithFallbacks({
       if (videoElement?.srcObject === acquiredStream) {
         videoElement.srcObject = null;
       }
+      if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') throw error;
       lastError = error;
       logger.log?.('Constraint failed:', error);
     }

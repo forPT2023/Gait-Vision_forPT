@@ -5,6 +5,10 @@ export function validatePatientId(id) {
     return { valid: false, error: '対象者IDを入力してください' };
   }
 
+  if (trimmedId.length > 50 || /[\x00-\x1f\x7f]/.test(trimmedId)) {
+    return { valid: false, error: '対象者IDは制御文字を含まない50文字以内の匿名コードを入力してください。' };
+  }
+
   if (/[぀-ゟ゠-ヿ一-龯㐀-䶿]/.test(trimmedId)) {
     return { valid: false, error: '❌ 日本語（氏名）は使用できません。匿名コード（例: PT-00001）を使用してください。' };
   }

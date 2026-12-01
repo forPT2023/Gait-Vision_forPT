@@ -92,7 +92,7 @@ test('buildAnalysisCsv formats header, BOM, and metric rows', () => {
   );
 });
 
-test('buildAnalysisCsv normalizes missing and non-finite metrics to zero', () => {
+test('buildAnalysisCsv leaves missing and non-finite metrics empty', () => {
   const csv = buildAnalysisCsv([
     {
       timestamp: Number.NaN,
@@ -113,7 +113,7 @@ test('buildAnalysisCsv normalizes missing and non-finite metrics to zero', () =>
   assert.equal(
     csv,
     'elapsed_ms,speed_m_s,cadence_spm,symmetry_pct,trunk_deg,pelvis_deg,left_knee_deg,right_knee_deg,left_hip_deg,right_hip_deg,left_ankle_deg,right_ankle_deg\n'
-      + '0,0.000,0.0,0.0,0.00,-1.23,0.00,0.00,0.00,0.00,7.10,0.00\n'
+      + '0,,,,,-1.23,,,,,,\n'
   );
 });
 
@@ -130,8 +130,20 @@ test('buildAnalysisCsv handles sparse/undefined rows without throwing', () => {
   assert.equal(
     csv,
     'elapsed_ms,speed_m_s,cadence_spm,symmetry_pct,trunk_deg,pelvis_deg,left_knee_deg,right_knee_deg,left_hip_deg,right_hip_deg,left_ankle_deg,right_ankle_deg\n'
-      + '0,0.000,0.0,0.0,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00\n'
+      + '0,,,,,,,,,,,\n'
   );
+});
+
+test('CSV preserves a measured zero angle and separates calibrated segment speed from per-frame speed', () => {
+  const [header, row] = buildAnalysisCsv([{ elapsedMs: 250, leftKnee: 0, cadence: null }], {
+    bom: '', videoStartSec: 3, calibratedSpeed: 1.25
+  }).split('\n');
+  assert.match(header, /video_time_s,calibrated_segment_speed_m_s$/);
+  const cells = row.split(',');
+  assert.equal(cells[1], '');
+  assert.equal(cells[2], '');
+  assert.equal(cells[6], '0.00');
+  assert.deepEqual(cells.slice(-2), ['3.250', '1.250']);
 });
 
 test('downloadBlobFile clicks a generated blob URL and revokes it later', () => {

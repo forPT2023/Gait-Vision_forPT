@@ -10,7 +10,11 @@ export function buildSessionRecord({
   analysisFrameCount,
   sessionTimestamp = Date.now(),
   appVersion = APP_VERSION_LABEL,
-  speedPolicyLabel = 'estimated',
+  speedPolicyLabel = 'unavailable',
+  conditions = {},
+  summary = null,
+  completion = 'complete',
+  videoStartSec = null,
   // Bug#7修正: 呼び出し元から共通セッションIDを受け取る。
   // 未指定の場合は従来通り buildSessionId() で生成（後方互換性維持）。
   sessionId: providedSessionId
@@ -35,8 +39,13 @@ export function buildSessionRecord({
     validFrameRatio,
     missingLandmarkRatio,
     eventDetectionAvailable,
-    data: analysisData,
-    gaitEvents,
+    // Pose landmarks and video are needed only for the active review/export session.
+    data: analysisData.map(({ landmarks, worldLandmarks, ...metrics }) => metrics),
+    gaitEvents: gaitEvents.map((event) => ({ ...event })),
+    conditions: { ...conditions },
+    summary: summary ? structuredClone(summary) : null,
+    completion,
+    videoStartSec,
     stepCount
   };
 }

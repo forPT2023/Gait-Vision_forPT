@@ -1,0 +1,484 @@
+import { assessSessionComparison, readCalibration, readVideoRange, sessionMetricRows } from '../app/workflow.js';
+import { buildAnalysisCsv, buildCsvExportFilename, shareOrDownloadBlob } from '../storage/export.js';
+import { findClosestAnalysisPoint, findInterpolatedAnalysisPoint } from '../video/runtime.js';
+
+const QUALITY_LABELS = {
+  cadence: 'ケイデンス', symmetry: 'ステップ時間の左右対称性', trunk: '体幹側方傾斜',
+  leftKnee: '左膝の屈曲', rightKnee: '右膝の屈曲', leftHip: '左の体幹と大腿の角度',
+  rightHip: '右の体幹と大腿の角度', leftAnkle: '左足関節', rightAnkle: '右足関節'
+};
+
+const textTime = (sec) => Number.isFinite(sec) ? sec.toFixed(2) + ' 秒' : '—';
+const planeLabel = plane => plane === 'sagittal' ? '矢状面' : '前額面';
+
+export function createCaptureSetup({ document, onChange }) {
+  const el = id => document.getElementById(id);
+  const dialog = el('capture-setup');
+  const preview = el('capture-range-preview');
+  const formIds = ['capture-start', 'capture-end', 'capture-distance', 'capture-distance-start', 'capture-distance-end'];
+  let sourceUrl = '';
+  let duration = 0;
+  function getRange() {
+    if (el('capture-start').validity.badInput || el('capture-end').validity.badInput) return null;
+    return readVideoRange({ start: el('capture-start').value, end: el('capture-end').value, duration });
+  }
+  function getCalibration() {
+    if (formIds.slice(2).some(id => el(id).validity.badInput)) return { value: null, valid: false };
+    return readCalibration({
+      distance: el('capture-distance').value, start: el('capture-distance-start').value,
+      end: el('capture-distance-end').value
+    }, getRange());
+  }
+  function refresh() {
+    const range = getRange();
+    el('capture-range-status').textContent = !range ? '開始・終了を動画の長さの範囲内で指定してください。'
+      : !getCalibration().valid ? '速度計測の3項目を解析区間内で入力するか、3項目とも空欄にしてください。'
+      : '選択範囲 ' + textTime(range.startSec) + ' ～ ' + textTime(range.endSec);
+    onChange();
+  }
+  const seekButtons = {
+    'capture-mark-start': 'capture-start', 'capture-mark-end': 'capture-end',
+    'capture-mark-distance-start': 'capture-distance-start', 'capture-mark-distance-end': 'capture-distance-end'
+  };
+  for (const [button, field] of Object.entries(seekButtons)) {
+    el(button).addEventListener('click', () => {
+      if (preview.readyState < 1) return;
+      preview.pause();
+      el(field).value = preview.currentTime.toFixed(3);
+      refresh();
+    });
+  }
+  for (const id of formIds) el(id).addEventListener('input', refresh);
+  el('capture-full-range').addEventListener('click', () => {
+    el('capture-start').value = el('capture-end').value = '';
+    refresh();
+  });
+  dialog.addEventListener('close', () => {
+    preview.pause();
+    preview.removeAttribute('src');
+    preview.load();
+  });
+  return {
+    update(url, newDuration) {
+      sourceUrl = url || '';
+      duration = newDuration;
+      el('capture-range-section').hidden = !sourceUrl;
+      for (const id of formIds) el(id).value = '';
+      refresh();
+    },
+    resetConditions() {
+      for (const id of ['capture-footwear', 'capture-assistance', 'capture-camera']) el(id).value = '';
+      el('capture-persist').checked = true;
+    },
+    open() {
+      if (!dialog.open) dialog.showModal();
+      if (sourceUrl && !preview.hasAttribute('src')) preview.src = sourceUrl;
+    },
+    getRange,
+    getCalibration,
+    getConditions: () => ({
+      footwear: el('capture-footwear').value, assistance: el('capture-assistance').value, camera: el('capture-camera').value
+    }),
+    shouldPersist: () => el('capture-persist').checked,
+    getExportMode: () => el('video-export-mode').value,
+    resetExportMode: () => { el('video-export-mode').value = 'skeleton'; }
+  };
+}
+
+function resultQuality(summary, body, overview, document) {
+  const { validFrames, totalProcessedFrames, gaitCounts, qualityMetrics, reportPlane } = summary;
+  overview.textContent = '採用 ' + validFrames + ' / ' + totalProcessedFrames + ' フレーム。左接地 ' +
+    (gaitCounts?.left ?? 0) + ' 回、右接地 ' + (gaitCounts?.right ?? 0) + ' 回。';
+  body.replaceChildren();
+  function add(label, value) {
+    const row = body.insertRow();
+    const heading = document.createElement('th');
+    heading.scope = 'row';
+    heading.textContent = label;
+    row.append(heading);
+    row.insertCell().textContent = value;
+  }
+  add('歩行速度', Number.isFinite(summary.avgSpeed) ? summary.avgSpeed.toFixed(2) + ' m/s（実測距離と入力した時刻から算出）' : '未計測。実測距離と通過時刻が必要です。');
+  const keys = reportPlane === 'sagittal'
+    ? ['cadence', 'leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle']
+    : ['cadence', 'symmetry', 'trunk'];
+  const explanations = {
+    cadence: '歩行イベントの検出が不足しています。',
+    symmetry: '左右それぞれの接地と交互のステップが必要です。'
+  };
+  for (const key of keys) {
+    const quality = qualityMetrics?.[key];
+    const count = quality?.availableFrames ?? 0;
+    add(QUALITY_LABELS[key], count
+      ? count + ' / ' + (quality.totalFrames ?? validFrames) + ' フレームで取得'
+      : '未計測。' + (explanations[key] || '撮影方向や、対象関節が隠れていないか確認してください。'));
+  }
+  if (reportPlane === 'sagittal') add('骨盤前後傾', 'この撮影方法では算出しません。');
+}
+
+export function createResultReview({ document, drawOverlay, onCorrect, notify }) {
+  const el = id => document.getElementById(id);
+  const dialog = el('result-review');
+  const video = el('review-video');
+  const overlay = el('review-overlay');
+  const plot = el('review-plot');
+  const slider = el('review-position');
+  const metric = el('review-metric');
+  let result;
+  let mediaFrame = null;
+  let animationFrame = null;
+  let waveform = null;
+  let reviewUrl = null;
+  function elapsed() { return (video.currentTime - result.videoStartSec) * 1000; }
+  function stopDrawing() {
+    if (mediaFrame !== null) video.cancelVideoFrameCallback?.(mediaFrame);
+    if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
+    mediaFrame = animationFrame = null;
+  }
+  function clearSource() {
+    stopDrawing();
+    video.pause();
+    if (video.hasAttribute('src')) {
+      video.removeAttribute('src');
+      video.load();
+    }
+    if (reviewUrl) URL.revokeObjectURL(reviewUrl);
+    reviewUrl = null;
+    el('review-play').textContent = '再生';
+    result = null;
+  }
+  function setTime(sec) {
+    if (!result?.url || video.readyState < 1) return;
+    video.currentTime = Math.max(result.range.startSec, Math.min(result.range.endSec, sec));
+    slider.value = video.currentTime;
+    draw();
+  }
+  function buildWaveform() {
+    waveform = document.createElement('canvas');
+    waveform.width = plot.width;
+    waveform.height = plot.height;
+    const ctx = waveform.getContext('2d');
+    const series = result.frames;
+    const duration = (result.range.endSec - result.range.startSec) * 1000;
+    const plotX = time => ((result.videoStartSec - result.range.startSec) * 1000 + time) / duration * plot.width;
+    const valid = series.map(frame => frame[metric.value]).filter(Number.isFinite);
+    let low = Infinity, high = -Infinity;
+    for (const value of valid) { low = Math.min(low, value); high = Math.max(high, value); }
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.beginPath();
+    let lastTime = -Infinity;
+    for (const point of series) {
+      const value = point[metric.value];
+      if (!Number.isFinite(value)) { lastTime = -Infinity; continue; }
+      const x = plotX(point.elapsedMs);
+      const y = plot.height - 12 - (high === low ? .5 : (value - low) / (high - low)) * (plot.height - 24);
+      if (point.elapsedMs - lastTime > result.maxGapMs) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+      lastTime = point.elapsedMs;
+    }
+    ctx.stroke();
+    for (const event of result.events) {
+      const x = plotX(event.timestamp - result.mpStart);
+      ctx.strokeStyle = event.type === 'left_heel_strike' ? '#fbbf24' : '#c084fc';
+      ctx.beginPath();
+      ctx.moveTo(x, event.type === 'left_heel_strike' ? 0 : plot.height - 14);
+      ctx.lineTo(x, event.type === 'left_heel_strike' ? 14 : plot.height);
+      ctx.stroke();
+    }
+  }
+  function draw() {
+    if (!result?.url || !dialog.open) return;
+    if (!video.paused && video.currentTime >= result.range.endSec) {
+      video.pause();
+      video.currentTime = result.range.endSec;
+    }
+    const time = elapsed();
+    const ctx = overlay.getContext('2d');
+    const width = Math.min(video.videoWidth, 960);
+    const height = Math.round(width * video.videoHeight / video.videoWidth);
+    if (width > 0 && height > 0 && (overlay.width !== width || overlay.height !== height)) {
+      overlay.width = width;
+      overlay.height = height;
+    }
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    const point = findClosestAnalysisPoint(result.frames, time);
+    const sampleAvailable = point && time >= result.frames[0].elapsedMs && time <= result.frames.at(-1).elapsedMs &&
+      Math.abs(point.elapsedMs - time) <= result.maxGapMs / 2;
+    if (el('review-show-overlay').checked && sampleAvailable && !video.seeking && width > 0) {
+      // Avoid drawing when the requested time is far from a measured pose.
+      const interpolated = findInterpolatedAnalysisPoint(result.frames, time);
+      drawOverlay(ctx, overlay.width, overlay.height, interpolated || point, result);
+    }
+    slider.value = video.currentTime;
+    const value = point?.[metric.value];
+    el('review-position-status').textContent = textTime(video.currentTime) +
+      (sampleAvailable && Number.isFinite(value) ? ' ／ ' + value.toFixed(1) : ' ／ この時刻の指標は未計測');
+    const plotCtx = plot.getContext('2d');
+    plotCtx.clearRect(0, 0, plot.width, plot.height);
+    if (waveform) plotCtx.drawImage(waveform, 0, 0);
+    const x = (video.currentTime - result.range.startSec) / (result.range.endSec - result.range.startSec) * plot.width;
+    plotCtx.strokeStyle = '#f8fafc';
+    plotCtx.beginPath();
+    plotCtx.moveTo(x, 0);
+    plotCtx.lineTo(x, plot.height);
+    plotCtx.stroke();
+  }
+  function followPlayback() {
+    stopDrawing();
+    const follow = () => {
+      draw();
+      if (!video.paused && dialog.open) followPlayback();
+    };
+    if (video.requestVideoFrameCallback) mediaFrame = video.requestVideoFrameCallback(follow);
+    else animationFrame = window.requestAnimationFrame(follow);
+  }
+  video.addEventListener('loadedmetadata', () => { if (result?.url) setTime(result.range.startSec); });
+  video.addEventListener('seeked', draw);
+  video.addEventListener('play', () => { el('review-play').textContent = '一時停止'; followPlayback(); });
+  video.addEventListener('pause', () => { el('review-play').textContent = '再生'; stopDrawing(); draw(); });
+  el('review-show-overlay').addEventListener('change', draw);
+  slider.addEventListener('input', () => { video.pause(); setTime(Number(slider.value)); });
+  metric.addEventListener('change', () => { buildWaveform(); draw(); });
+  plot.addEventListener('click', event => {
+    video.pause();
+    if (!result?.url) return;
+    const bounds = plot.getBoundingClientRect();
+    setTime(result.range.startSec + (event.clientX - bounds.left) / bounds.width * (result.range.endSec - result.range.startSec));
+  });
+  el('review-rate').addEventListener('change', event => { video.playbackRate = Number(event.target.value); });
+  el('review-play').addEventListener('click', () => {
+    if (!video.paused) { video.pause(); return; }
+    if (video.currentTime >= result.range.endSec - .005) setTime(result.range.startSec);
+    video.play().catch(() => notify('動画を再生できませんでした。', 'warning'));
+  });
+  function step(direction) {
+    video.pause();
+    const time = elapsed();
+    const points = result.frames;
+    let point;
+    if (direction > 0) point = points.find(item => item.elapsedMs > time + 2);
+    else {
+      for (let i = points.length - 1; i >= 0; i--) {
+        if (points[i].elapsedMs < time - 2) { point = points[i]; break; }
+      }
+    }
+    if (point) setTime(result.videoStartSec + point.elapsedMs / 1000);
+    else setTime(direction > 0 ? result.range.endSec : result.range.startSec);
+  }
+  el('review-prev').addEventListener('click', () => step(-1));
+  el('review-next').addEventListener('click', () => step(1));
+  for (const button of dialog.querySelectorAll('[data-foot-contact]')) {
+    button.addEventListener('click', async () => {
+      if (video.readyState < 1 || video.seeking) return;
+      video.pause();
+      try { el('review-contact-status').textContent = await onCorrect(button.dataset.footContact, video.currentTime); }
+      catch { el('review-contact-status').textContent = '接地イベントを修正できませんでした。'; }
+    });
+  }
+  dialog.addEventListener('close', clearSource);
+  return {
+    close() { if (dialog.open) dialog.close(); clearSource(); },
+    update(next) {
+      if (!next) return;
+      result = next;
+      resultQuality(next.summary, el('result-quality-table'), el('result-quality-overview'), document);
+      el('review-timeline-section').hidden = el('result-video-export').hidden = !next.url;
+      if (next.url) { buildWaveform(); draw(); }
+    },
+    open(next) {
+      clearSource();
+      if (!dialog.open) dialog.showModal();
+      el('review-contact-status').textContent = '';
+      if (next.url) {
+        const keys = next.summary.reportPlane === 'sagittal'
+          ? ['leftKnee', 'rightKnee', 'leftAnkle', 'rightAnkle', 'cadence']
+          : ['cadence', 'symmetry', 'trunk'];
+        metric.replaceChildren(...keys.map(key => new Option(QUALITY_LABELS[key], key)));
+        metric.value = keys.find(key => (next.summary.qualityMetrics?.[key]?.availableFrames ?? 0) > 0) || keys[0];
+        slider.min = next.range.startSec;
+        slider.max = next.range.endSec;
+        slider.value = next.range.startSec;
+        video.playbackRate = Number(el('review-rate').value);
+      }
+      this.update(next);
+      if (next.url) {
+        reviewUrl = next.videoBlob ? URL.createObjectURL(next.videoBlob) : null;
+        video.src = reviewUrl || next.url;
+      }
+    }
+  };
+}
+
+const COMPARISON_REASON_TEXT = {
+  'different-patient': '対象者が一致しません。',
+  'different-plane': '解析面が一致しません。',
+  'unavailable-summary': '旧版の結果には、現在の定義で比較できる集計値がありません。',
+  'different-version': '解析バージョンが異なります。',
+  'different-conditions': '撮影条件が異なります。',
+  'unknown-conditions': '履物・補助具・カメラ位置に未記録の項目があります。',
+  'no-common-metrics': '両方の記録で計測できた共通の指標がありません。'
+};
+
+export function createHistoryPanel({ document, storage, getPatientId, getCurrent, onDelete, onClear }) {
+  const el = id => document.getElementById(id);
+  const dialog = el('session-history');
+  const list = el('session-history-list');
+  const status = el('session-history-status');
+  const comparisonSection = el('session-history-comparison');
+  let generation = 0;
+  const displayDate = timestamp => {
+    const date = new Date(timestamp);
+    return Number.isFinite(date.getTime()) ? date.toLocaleString('ja-JP') : '日時不明';
+  };
+  const isCurrent = (token, id) => token === generation && dialog.open && id === getPatientId();
+  function comparison(current, previous) {
+    const { reason, rows } = assessSessionComparison(current, previous);
+    const heading = displayDate(previous.timestamp) + ' → ' + displayDate(current.timestamp) + '。';
+    el('session-comparison-status').textContent = heading + (reason
+      ? '差を表示できません。' + COMPARISON_REASON_TEXT[reason]
+      : '記録された撮影条件が一致しています。');
+    const body = el('session-comparison-data');
+    body.replaceChildren();
+    body.closest('table').hidden = !!reason;
+    for (const { label, unit, digits, previous, current, delta } of rows) {
+      const row = body.insertRow();
+      const formattedDelta = Math.abs(delta) < .5 * 10 ** -digits ? (0).toFixed(digits) : (delta > 0 ? '+' : '') + delta.toFixed(digits);
+      for (const value of [label, previous.toFixed(digits) + unit, current.toFixed(digits) + unit,
+        formattedDelta + unit]) row.insertCell().textContent = value;
+    }
+    comparisonSection.hidden = false;
+    comparisonSection.tabIndex = -1;
+    comparisonSection.focus();
+  }
+
+  function createSavedSummary(item) {
+    const details = document.createElement('details');
+    const heading = document.createElement('summary');
+    heading.textContent = '測定結果を見る';
+    details.append(heading);
+    if (!item.summary) {
+      const notice = document.createElement('p');
+      notice.textContent = '旧版で保存された記録です。この画面では撮影条件と日時を確認できます。';
+      details.append(notice);
+      return details;
+    }
+
+    const metrics = document.createElement('dl');
+    for (const { label, unit, digits, value } of sessionMetricRows(item)) {
+      const name = document.createElement('dt');
+      const result = document.createElement('dd');
+      name.textContent = label;
+      result.textContent = value === null ? '未計測' : value.toFixed(digits) + ' ' + unit;
+      metrics.append(name, result);
+    }
+    const quality = document.createElement('p');
+    quality.textContent = item.summary.qualitySummary || '';
+    details.append(quality, metrics);
+    return details;
+  }
+
+  function createCsvButton(item, token, id) {
+    if (!item.summary || !Array.isArray(item.data) || !item.data.length) return null;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'この記録のCSV';
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const date = new Date(item.timestamp);
+        const filename = buildCsvExportFilename({
+          patientId: item.patientId,
+          date: Number.isFinite(date.getTime()) ? date : new Date()
+        });
+        const csv = buildAnalysisCsv(item.data, {
+          calibratedSpeed: item.summary.avgSpeed,
+          videoStartSec: item.videoStartSec
+        });
+        const result = await shareOrDownloadBlob({
+          blob: new Blob([csv], { type: 'text/csv;charset=utf-8;' }), filename, documentRef: document, revokeDelayMs: 1000
+        });
+        if (isCurrent(token, id)) status.textContent = result === 'shared' ? 'CSVを共有しました。' : 'CSVのダウンロードを開始しました。';
+      } catch (error) {
+        if (isCurrent(token, id) && error?.name !== 'AbortError') status.textContent = 'CSVを出力できませんでした。';
+      } finally {
+        button.disabled = false;
+      }
+    });
+    return button;
+  }
+
+  async function refresh() {
+    const token = ++generation;
+    const id = getPatientId();
+    list.replaceChildren();
+    comparisonSection.hidden = true;
+    status.textContent = '履歴を読み込み中…';
+    try {
+      const items = await storage.listSessions({ patientId: id });
+      if (!isCurrent(token, id)) return;
+      status.textContent = id + ' ／ ' + items.length + ' 件。動画は履歴に保存しません。';
+      const current = getCurrent();
+      const latestByPlane = new Map();
+      for (const item of items) {
+        if (!latestByPlane.has(item.plane)) latestByPlane.set(item.plane, item);
+      }
+      for (const item of items) {
+        const comparable = current?.patientId === id && current.plane === item.plane ? current : latestByPlane.get(item.plane);
+        const block = document.createElement('div');
+        const heading = document.createElement('p');
+        heading.textContent = displayDate(item.timestamp) + ' ／ ' + planeLabel(item.plane) +
+          ' ／ ' + (item.captureMode === 'video' ? '動画' : 'カメラ') +
+          (item.completion === 'partial' ? ' ／ 途中終了' : '') + ' ／ ' +
+          (item.conditions?.footwear || '履物未記録') + '・' + (item.conditions?.assistance || '補助具未記録') +
+          '・' + (item.conditions?.camera || '位置未記録');
+        const actions = document.createElement('div');
+        actions.className = 'workflow-actions';
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'この記録を削除';
+        remove.addEventListener('click', async () => {
+          if (!window.confirm('この記録をこのブラウザから削除しますか？')) return;
+          remove.disabled = true;
+          try {
+            await storage.deleteSession(item.storageId);
+            onDelete(item);
+            if (isCurrent(token, id)) await refresh();
+          } catch {
+            if (isCurrent(token, id)) status.textContent = '記録の削除に失敗しました。';
+            remove.disabled = false;
+          }
+        });
+        if (comparable && comparable.sessionId !== item.sessionId) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = 'この記録と比較';
+          button.addEventListener('click', () => comparison(comparable, item));
+          actions.append(button);
+        }
+        const csvButton = createCsvButton(item, token, id);
+        if (csvButton) actions.append(csvButton);
+        actions.append(remove);
+        block.append(heading, createSavedSummary(item), actions);
+        list.append(block);
+      }
+    } catch {
+      if (isCurrent(token, id)) status.textContent = 'このブラウザの履歴を読み出せませんでした。';
+    }
+  }
+
+  el('delete-all-sessions').addEventListener('click', async () => {
+    if (await onClear() && dialog.open) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    generation++;
+    list.replaceChildren();
+    el('session-comparison-data').replaceChildren();
+    comparisonSection.hidden = true;
+    status.textContent = '';
+  });
+  return {
+    open() { if (!dialog.open) dialog.showModal(); return refresh(); },
+    close() { if (dialog.open) dialog.close(); }
+  };
+}

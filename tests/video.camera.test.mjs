@@ -294,3 +294,24 @@ test('releaseCameraResources clears stream, canvas, preview loop, and ui state',
   assert.equal(cameraButton.textContent, '📷 カメラ');
   assert.equal(recordButton.disabled, true);
 });
+
+test('camera permission denial ends fallback attempts and preserves the current video', async () => {
+  const oldStream = { getTracks: () => [{ stop() { assert.fail('current stream must be preserved'); } }] };
+  const videoElement = { srcObject: oldStream };
+  let attempts = 0;
+
+  await assert.rejects(startCameraStreamWithFallbacks({
+    mediaDevices: {
+      async getUserMedia() {
+        attempts++;
+        throw new DOMException('Camera is blocked', 'NotAllowedError');
+      }
+    },
+    videoElement,
+    constraints: [{ video: { facingMode: 'environment' } }, { video: true }],
+    logger: { log() {} }
+  }), { name: 'NotAllowedError' });
+
+  assert.equal(attempts, 1);
+  assert.equal(videoElement.srcObject, oldStream);
+});

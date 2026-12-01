@@ -1,49 +1,110 @@
+import { createInitialEmaValues } from './constants.js';
+import { calcJointAngles, calcPelvicTilt, calcStepSymmetry, calcTrunkAngle, ema, getAlternatingStepIntervals, KneePeakTracker } from './metrics.js';
+
+function getRecentGaitEvents(gaitEvents, timestamp, timeWindowMs = 20000) {
+  const recent = [];
+  for (let i = gaitEvents.length - 1; i >= 0; i--) {
+    const event = gaitEvents[i];
+    if (!Number.isFinite(event.timestamp) || event.timestamp > timestamp) continue;
+    if (event.timestamp < timestamp - timeWindowMs) break;
+    recent.push(event);
+  }
+  return recent.reverse();
+}
+
 export function calculateCadenceFromEvents({
   gaitEvents,
   mpTimestamp,
-  timeWindowMs = 10000,
-  minCadence = 30,
+  timeWindowMs = 20000,
+  minCadence = 10,
   maxCadence = 200
 }) {
-  // 現在タイムスタンプ以前かつ timeWindowMs 以内のイベントのみを対象にする
-  // (mpTimestamp - event.timestamp) が負のイベント（将来のタイムスタンプ）は除外
-  const recentEvents = gaitEvents.filter((event) => {
-    const age = mpTimestamp - event.timestamp;
-    return age >= 0 && age < timeWindowMs;
-  });
+  const recent = getRecentGaitEvents(gaitEvents, mpTimestamp, timeWindowMs);
+  const intervals = getAlternatingStepIntervals(recent);
+  if (!intervals.length) return null;
 
-  let cadence = 0;
-  if (recentEvents.length >= 2) {
-    // 実際のイベント時間スパン（最初〜最後のイベント間隔）を基準に計算する。
-    // 以前は常に timeWindowMs(10秒) で割っていたため、解析開始後10秒未満では
-    // イベント数が少なく cadence が大幅に過小評価されていた（例: 5秒時点で半分）。
-    // 修正: (イベント数-1) / 実際のスパン(秒) × 60 = ステップ/分
-    const spanMs = recentEvents[recentEvents.length - 1].timestamp - recentEvents[0].timestamp;
-    if (spanMs > 100) {
-      cadence = ((recentEvents.length - 1) / (spanMs / 1000)) * 60;
-    }
-  } else if (recentEvents.length === 1 && gaitEvents.length >= 2) {
-    // ウィンドウ内に1件しかない場合は直近2イベントの間隔からケイデンスを推定する。
-    // 上限を 4000ms に拡張: リハビリ患者の遅歩き（15 spm 相当）まで対応。
-    // timeBetweenSteps < 2000 の旧制限は 30 spm (=2000ms) が通過できず
-    // minCadence=30 のデフォルト設定と矛盾していた。
-    const lastTwo = gaitEvents.slice(-2);
-    const timeBetweenSteps = lastTwo[1].timestamp - lastTwo[0].timestamp;
-    if (timeBetweenSteps > 0 && timeBetweenSteps < 4000) {
-      cadence = 60000 / timeBetweenSteps;
-    }
+  // Require the most recent detected event to close a usable step. Once the
+  // current step takes substantially longer, stop extending the previous value.
+  const last = recent.at(-1);
+  const previous = recent.at(-2);
+  const lastInterval = intervals.at(-1);
+  if (last.type !== lastInterval.type ||
+      last.timestamp - previous.timestamp !== lastInterval.duration ||
+      lastInterval.timestamp !== last.timestamp ||
+      mpTimestamp - last.timestamp > Math.max(2000, lastInterval.duration * 2)) {
+    return null;
   }
 
-  if (!Number.isFinite(cadence) || cadence < minCadence || cadence > maxCadence) {
-    return 0;
-  }
-
-  return cadence;
+  const totalMs = intervals.reduce((sum, { duration }) => sum + duration, 0);
+  const cadence = (60000 * intervals.length) / totalMs;
+  return cadence >= minCadence && cadence <= maxCadence ? cadence : null;
 }
 
-function clampMetric(value, min, max, fallback = 0) {
-  if (!Number.isFinite(value)) return fallback;
-  return Math.max(min, Math.min(max, value));
+export function calculateCalibratedSpeed({ distanceMeters, startSec, endSec }) {
+  if (![distanceMeters, startSec, endSec].every(Number.isFinite) ||
+      distanceMeters <= 0 || startSec < 0 || endSec <= startSec) return null;
+  const speed = distanceMeters / (endSec - startSec);
+  return Number.isFinite(speed) ? speed : null;
+}
+
+function smoothValue(previous, value, alpha) {
+  if (!Number.isFinite(value)) return null;
+  return Number.isFinite(previous) ? ema(previous, value, alpha) : value;
+}
+
+function stepMetrics({ gaitEvents, timestamp, plane }) {
+  const cadence = calculateCadenceFromEvents({ gaitEvents, mpTimestamp: timestamp });
+  const symmetry = plane === 'frontal' && cadence !== null
+    ? calcStepSymmetry(getRecentGaitEvents(gaitEvents, timestamp))
+    : null;
+  return { cadence, symmetry };
+}
+
+export function buildFrameMetrics({ plane, worldLandmarks, landmarks, gaitEvents = [], timestamp, previous, alpha = 0.2 }) {
+  const angles = plane === 'sagittal' ? calcJointAngles(worldLandmarks, landmarks) : null;
+  const { cadence, symmetry } = stepMetrics({ gaitEvents, timestamp, plane });
+  const frame = {
+    ...createInitialEmaValues(),
+    ...angles,
+    cadence,
+    trunk: calcTrunkAngle(worldLandmarks, plane, landmarks),
+    pelvis: calcPelvicTilt(worldLandmarks, plane, landmarks)
+  };
+  const emaValues = Object.fromEntries(Object.entries(frame).map(([key, value]) =>
+    [key, smoothValue(previous?.[key], value, alpha)]));
+  return { angles, emaValues, symmetry };
+}
+
+export function recomputeGaitMetrics(analysisData, gaitEvents, plane) {
+  const events = [...gaitEvents].sort((a, b) => a.timestamp - b.timestamp);
+  const pastEvents = [];
+  const tracker = plane === 'sagittal' ? new KneePeakTracker() : null;
+  let index = 0;
+  let previousCadence = null;
+  let previousTimestamp = null;
+  const updated = analysisData.map(frame => {
+    const recent = [];
+    while (index < events.length && events[index].timestamp <= frame.mpTimestamp) {
+      recent.push(events[index]);
+      pastEvents.push(events[index++]);
+    }
+    if (tracker) {
+      for (const event of recent) tracker.update(null, null, event);
+      tracker.update(frame.angles?.leftKnee ?? frame.leftKnee, frame.angles?.rightKnee ?? frame.rightKnee, null);
+    }
+    const { cadence, symmetry } = stepMetrics({ gaitEvents: pastEvents, timestamp: frame.mpTimestamp, plane });
+    const interval = frame.mpTimestamp - previousTimestamp;
+    const alpha = previousTimestamp !== null && interval > 0 && interval < 2000
+      ? Math.min(0.95, 1 - Math.pow(0.8, interval / 33)) : 0.2;
+    previousCadence = smoothValue(previousCadence, cadence, alpha);
+    previousTimestamp = frame.mpTimestamp;
+    return { ...frame, cadence: previousCadence, symmetry };
+  });
+  return { analysisData: updated, kneePeaks: tracker?.getSummary() ?? null };
+}
+
+function metric(value, min, max) {
+  return Number.isFinite(value) && value >= min && value <= max ? value : null;
 }
 
 export function buildAnalysisDataPoint({
@@ -56,13 +117,6 @@ export function buildAnalysisDataPoint({
   emaValues,
   kneeSymmetry
 }) {
-  // kneeSymmetry === null は「未計算」（歩行イベントなし・矢状面で片側ゼロ等）を意味する。
-  // null をそのまま格納し、averageMetric や pushPoint 側で除外することで
-  // デフォルト100が平均値・チャートに混入するのを防ぐ。
-  const symmetryValue = (kneeSymmetry === null)
-    ? null
-    : clampMetric(kneeSymmetry, 0, 100, null);
-
   return {
     timestamp: elapsedMs,
     recordedAt: analysisStartEpochMs + elapsedMs,
@@ -71,16 +125,16 @@ export function buildAnalysisDataPoint({
     landmarks,
     worldLandmarks,
     angles,
-    speed: clampMetric(emaValues.speed, 0, 5),
-    cadence: clampMetric(emaValues.cadence, 0, 200),
-    symmetry: symmetryValue,
-    trunk: clampMetric(emaValues.trunk, 0, 45),
-    pelvis: clampMetric(emaValues.pelvis, 0, 30),
-    leftKnee: clampMetric(emaValues.leftKnee, 0, 180),
-    rightKnee: clampMetric(emaValues.rightKnee, 0, 180),
-    leftHip: clampMetric(emaValues.leftHip, 0, 180),
-    rightHip: clampMetric(emaValues.rightHip, 0, 180),
-    leftAnkle: clampMetric(emaValues.leftAnkle, 0, 180),
-    rightAnkle: clampMetric(emaValues.rightAnkle, 0, 180)
+    speed: null,
+    cadence: metric(emaValues.cadence, 0, 200),
+    symmetry: metric(kneeSymmetry, 0, 100),
+    trunk: metric(emaValues.trunk, 0, 90),
+    pelvis: metric(emaValues.pelvis, 0, 90),
+    leftKnee: metric(emaValues.leftKnee, 0, 180),
+    rightKnee: metric(emaValues.rightKnee, 0, 180),
+    leftHip: metric(emaValues.leftHip, 0, 180),
+    rightHip: metric(emaValues.rightHip, 0, 180),
+    leftAnkle: metric(emaValues.leftAnkle, 0, 180),
+    rightAnkle: metric(emaValues.rightAnkle, 0, 180)
   };
 }
