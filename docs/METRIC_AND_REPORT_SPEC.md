@@ -1,89 +1,39 @@
-# Metric and Report Specification Baseline
+# 歩行指標の定義と妥当性の検討
 
-## Purpose
-This document establishes the first enterprise-oriented baseline for what should be measured, when it is valid, and how it should be presented in reports.
+2026年12月8日。v3.10.73で提供中の計算を調査した。v3.10.74ではPDFと共有操作を修正する。下表の採用方針は、今後の指標改修と評価に使う案。
 
-## Metric policy
-Every metric must declare:
-- Source landmarks or derived events
-- Applicable capture plane
-- Minimum data quality assumptions
-- Failure / unsupported conditions
-- Product label: `validated`, `estimated`, or `unsupported`
+## 現在の指標と扱い
 
-## Plane policy
+| 撮影面 | 指標 | 現行の定義と表示 | 採用方針 |
+| --- | --- | --- | --- |
+| 共通 | 平均歩行速度 | 入力した実測距離を、動画上の開始と終了の時刻差で割る。両条件を入力した場合の区間平均。未入力、または途中停止で区間を完走しない場合は未計測。CSVの列は `calibrated_segment_speed_m_s`。 | 主要指標として維持。距離、両通過時刻、床の目印、快適/最大速度、靴・装具・補助具などを条件として残し、同条件の試行を比較する。 |
+| 共通 | ケイデンス | 左右交互の自動接地候補の間隔から、単位時間あたりの歩数を推定する。レポートは取得済みフレームに紐づく値を平均する。 | 接地と区間の連続性を確認できた試行で、採用区間を明示して提示。手動修正を含めて同じ集計を適用する。 |
+| 前額面 | ステップ時間の対称性 | 左→右と右→左の平均間隔の短い方を長い方で割った割合。現行のレポートは逐次算出値をフレーム単位で平均する。 | 左右の接地側で区別した平均ステップ時間（秒）と有効な区間数を先に提示。比率だけでは、どちらが長いか読めない。 |
+| 前額面 | 体幹側方傾斜 | 肩中点から股関節中点の軸が映像の鉛直から傾く量。方向を区別しない。 | カメラを水平・固定して撮った場合の観察値。符号と座標系の定義を決めてから基準計測との一致を調べる。 |
+| 前額面 | 骨盤側方傾斜 | 左右の股関節ランドマーク間の線と画像水平の傾きの大きさ。現行はCSVに出力。 | カメラの傾きや身体の向きに影響される観察値。臨床的な骨盤傾斜としての表示は検証待ち。 |
+| 矢状面 | 推定膝屈曲角、最大・最小 | 股関節・膝・足首の推定3D点が作る内角の補角。伸展付近は0°、過伸展の符号は区別しない。極値は同側接地から次の同側接地までのストライド全体。 | カメラ側の膝波形と可動範囲を優先検証。反対側は重なりの影響を評価し、必要に応じて反対側から別に撮影する。 |
+| 矢状面 | 体幹–大腿角、足首角 | 前者は肩・股関節・膝、後者は膝・足首・足先の3点が作る角度。 | 体幹–大腿角は体幹の傾きも含む。足首角は下腿–足部の参考角度として扱い、臨床上の股関節屈伸や足関節背屈・底屈には個別の定義と検証を行う。 |
+| 矢状面 | 左右角度の差 | 両側が得られた同じ時刻について左−右を平均し、最後に絶対値を取る。 | 歩行周期の左右差評価から外す候補。左右を各接地から同じ周期に揃え、波形・範囲・極値を比較する。 |
+| 矢状面 | 骨盤前後傾 | 現行方式では算出しない。共通CSVの `trunk_deg` に残る値も画像上の側方傾斜の式であり、矢状面の体幹前傾としては扱えない。 | 骨盤前後傾と体幹前傾は、測定軸と基準計測を定義するまで指標に採用しない。 |
 
-### Frontal plane
-Recommended metrics:
-- Left/right symmetry indicators
-- Pelvic obliquity or left/right pelvic tilt
-- Lateral trunk deviation
-- Cadence (only when step events are confidently detected)
+実装の確認箇所は `src/analysis/metrics.js`、`src/analysis/session.js`、`src/report/summary.js`、`src/storage/export.js`、`index.html`。
 
-Avoid or downgrade:
-- Forward trunk lean
-- Sagittal joint kinematics interpreted as clinical flexion/extension
-- Absolute walking speed unless the capture setup is calibrated
+## 優先して直す集計上の問題
 
-### Sagittal plane
-Recommended metrics:
-- Knee angle trend
-- Hip angle trend
-- Ankle angle trend
-- Forward trunk lean
-- Cadence (if event quality passes threshold)
+1. 接地候補の中断。左0秒、右0.5秒、左6.0秒、右6.5秒の入力では、2つの歩行区間の間をまたいで約27.7歩/分、対称性約9.1%と出ることを再現した。映像の欠測と停止を踏まえて区間を分け、有効になった接地間隔からセッション単位で集計する。ゆっくり歩く場合も動画と接地の連続性で判定する。
+2. 取得率の分母。「有効フレーム」は処理できたフレームのうち採用できた比率。5秒間に4フレームしか処理しなかった場合も100%になり得る。解析区間に対する取得頻度、最大欠測時間、指標別の測定不能率も記録する。膝の極値は周期内の十分なサンプルと接地の連続性を確認してから出す。
+3. 左右角度差。各時刻の差が+30°と−30°なら結果は0°になる。左右別の歩行周期に揃えて比較するか、集計が表す量に合わせて表示名を変える。
 
-Conditionally allowed:
-- Walking speed as `estimated` unless calibration policy is satisfied
+## 研究で分かっていること
 
-## Data quality fields required for reporting
-Every completed session summary should include at least:
-- session timestamp
-- capture mode (`camera` / `video`)
-- analysis plane
-- total processed frames
-- valid frames used for metric aggregation
-- valid frame ratio
-- missing-landmark ratio
-- event-detection confidence or availability flag
-- whether speed is calibrated or estimated
+- StenumらがOpenPoseを使い、脳卒中後の参加者を3Dモーションキャプチャと比較した研究。4試行の平均ステップ時間の平均絶対誤差は側方0.01秒・正面0.05秒。左右の誤認の補正や短い欠測の補間を含む方法で、歩行時間と撮影面の検証設計に使える。 [Stenumらの比較研究](https://journals.plos.org/digitalhealth/article?id=10.1371/journal.pdig.0000467)
+- MediaPipeを使用した側方1台とIMUによる健常者27人の研究。左右の膝屈曲ピークの平均絶対誤差は3.15〜4.10°、足関節背屈は7.54〜7.80°。計測法、撮影条件、対象者が異なるため、数値はこのアプリの誤差として扱えない。 [MediaPipeとIMUの比較研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC13075125/)
+- 距離と時間で測る場合はプロトコルを固定する。10-Meter Walk Testの手順の一例は、10 mの歩行路の中央6 mを計時し、補助具の有無などを記録する方式。本アプリへの任意の入力は、その試験を自動で実施する機能とは異なる。 [Academy of Neurologic Physical Therapyの測定手順](https://www.neuropt.org/docs/default-source/cpgs/core-outcome-measures/core-measure-10-meter-walk-test-%2810mwt%29_final.pdf)
 
-## Report structure requirements
+## アプリを検証する順序
 
-### Common header
-- patient id
-- session id
-- session timestamp
-- app/report version
-- capture mode
-- analysis plane
-- duration
-- data quality summary
+1. **速度・接地時刻・ケイデンス**。固定したカメラで同じ歩行を撮影し、速度は既知距離と独立した計時、接地は2名の動画注釈または足圧・床反力と照合する。採用した歩数、接地時刻の誤差、欠落・誤検出、ケイデンスの誤差を記録する。
+2. **前額面の左右ステップ時間、矢状面のカメラ側の膝**。左右のステップ時間は接地側と件数を固定して照合する。膝角の比較は、2D表示用の角度なら手動の画像上の計測、立体的な関節角として示すなら基準の3D計測を用いる。
+3. **機種・条件別の再現性**。誤差の平均、系統的な差、95%一致限界、測定不能率、撮り直した時の再現性を記録する。歩行速度、撮影面、カメラに近い側かどうか、端末と実効フレームレート、装具・補助具、対象者の歩容で分ける。取得に失敗した動画も測定不能率の分母に含める。
 
-### Frontal report sections
-- symmetry summary
-- pelvic/trunk frontal indicators
-- cadence summary
-- unsupported metric notice for sagittal-only indicators
-
-### Sagittal report sections
-- knee/hip/ankle trend summary
-- forward trunk summary
-- cadence summary
-- speed summary with explicit policy label (`estimated` or `calibrated`)
-
-## Rule design principles
-- No unsupported metric should silently appear as zero.
-- Auto-comments must cite the rule family that generated them.
-- Threshold values must live in versioned config.
-- Reports should distinguish:
-  - `value`
-  - `not computed`
-  - `not supported in this plane`
-  - `low confidence / review recommended`
-
-## Current implementation gaps this spec addresses
-- A single report layout currently mixes plane-specific content.
-- Report comments rely heavily on simple averages.
-- Some metrics are shown without enough plane-policy context.
-- Product messaging needs a clear distinction between estimated and validated outputs.
+通常歩行での出力確認に続いて、実際に利用する対象と条件で基準計測と比較し、その結果に基づき主要指標と参考指標を決める。
