@@ -90,6 +90,31 @@ test('history shows a real zero, omits wrong-plane metrics and labels unavailabl
   assert.equal(unavailable.find(row => row.key === 'avgCadence').value, null);
 });
 
+test('corrections cannot replace a candidate belonging to another observed segment', () => {
+  const candidate = { type: 'right_heel_strike', timestamp: 500 };
+  const options = { timestamp: 620, minTime: 100, maxTime: 1800, isEligible: () => false };
+  assert.equal(fixFootContact([candidate], { ...options, action: 'remove' }), null);
+  assert.deepEqual(fixFootContact([candidate], { ...options, action: 'left' }), [
+    candidate, { type: 'left_heel_strike', timestamp: 620, manual: true }
+  ]);
+});
+
+test('updated histories compare directional times and near-side knee ROM, and require matching speed distance', () => {
+  const summary = {
+    measurementSchemaVersion: 2, avgSpeed: 1, avgLeftKnee: 10,
+    speedCalibration: { distanceMeters: 6 },
+    temporal: { leftToRight: { meanMs: 650 }, rightToLeft: { meanMs: 850 } },
+    kneePeaks: { cameraNearSide: 'left', leftRomMedian: 45, rightRomMedian: 55 }
+  };
+  const current = exampleRecord({ summary });
+  const previous = exampleRecord({ summary: { ...summary, speedCalibration: { distanceMeters: 4 } } });
+  const rows = sessionMetricRows(current);
+  assert.equal(rows.find(row => row.key === 'leftKneeRom').value, 45);
+  assert.equal(rows.find(row => row.key === 'leftToRight').value, .65);
+  assert.equal(rows.some(row => row.key === 'avgLeftKnee' || row.key === 'rightKneeRom'), false);
+  assert.equal(assessSessionComparison(current, previous).rows.some(row => row.unit === 'm/s'), false);
+});
+
 test('history compares only common measurements from matching capture conditions and the same subject and analysis version', () => {
   const previous = exampleRecord();
   const current = exampleRecord({ summary: { avgCadence: 100, avgLeftKnee: 5, avgRightKnee: 6 } });

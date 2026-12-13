@@ -60,14 +60,15 @@ function stepMetrics({ gaitEvents, timestamp, plane }) {
   return { cadence, symmetry };
 }
 
-export function buildFrameMetrics({ plane, worldLandmarks, landmarks, gaitEvents = [], timestamp, previous, alpha = 0.2 }) {
+export function buildFrameMetrics({ plane, worldLandmarks, landmarks, gaitEvents = [], timestamp, previous, alpha = 0.2, temporal }) {
   const angles = plane === 'sagittal' ? calcJointAngles(worldLandmarks, landmarks) : null;
-  const { cadence, symmetry } = stepMetrics({ gaitEvents, timestamp, plane });
+  const { cadence, symmetry } = temporal === undefined ? stepMetrics({ gaitEvents, timestamp, plane })
+    : { cadence: temporal?.cadence ?? null, symmetry: temporal?.symmetry ?? null };
   const frame = {
     ...createInitialEmaValues(),
     ...angles,
     cadence,
-    trunk: calcTrunkAngle(worldLandmarks, plane, landmarks),
+    trunk: plane === 'frontal' ? calcTrunkAngle(worldLandmarks, plane, landmarks) : null,
     pelvis: calcPelvicTilt(worldLandmarks, plane, landmarks)
   };
   const emaValues = Object.fromEntries(Object.entries(frame).map(([key, value]) =>

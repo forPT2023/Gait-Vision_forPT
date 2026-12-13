@@ -1,5 +1,5 @@
 import { APP_VERSION_LABEL, buildSessionId } from '../config/app.js';
-import { REPORT_THRESHOLDS } from '../config/report.js';
+import { temporalUnavailableText } from './quality.js';
 
 const METRICS = [
   'speed', 'cadence', 'symmetry', 'trunk', 'pelvis',
@@ -36,22 +36,11 @@ export function evaluateDifferenceStatus(diff) {
     : { tone: 'neutral', label: '未計測' };
 }
 
-function pairedDifference(data, left, right) {
-  let pairs = 0;
-  let sum = 0;
-  for (const row of data) {
-    if (!Number.isFinite(row?.[left]) || !Number.isFinite(row?.[right])) continue;
-    sum += row[left] - row[right];
-    pairs++;
-  }
-  return pairs ? Math.abs(sum / pairs) : null;
-}
-
 export function createReportSummary({
-  analysisData, analysisPlane, currentPlane, patientId, stepCount, sessionTimestamp,
+  analysisData, analysisPlane, currentPlane, patientId, sessionTimestamp,
   captureMode = 'camera', totalProcessedFrames = analysisData.length,
   gaitEvents = [], appVersion = APP_VERSION_LABEL, sessionId, kneePeaks = null,
-  calibratedSpeed = null
+  coverage = null, temporal = null, calibratedSpeed = null, calibration = null
 }) {
   const reportPlane = (analysisPlane || currentPlane) === 'sagittal' ? 'sagittal' : 'frontal';
   const gaitCounts = { left: 0, right: 0 };
@@ -61,34 +50,37 @@ export function createReportSummary({
   }
 
   const stats = {};
-  const total = Math.max(analysisData.length, totalProcessedFrames || 0);
+  const total = coverage?.processedFrames ?? Math.max(analysisData.length, totalProcessedFrames || 0);
   for (const key of METRICS) {
     // Speed is a session measurement only. Sagittal hip-to-hip geometry does not
     // support measuring pelvic pitch. Robustly guard legacy/uncomputed values.
     const supported = key !== 'speed' &&
       (reportPlane !== 'frontal' || !/^(left|right)/.test(key)) &&
-      (reportPlane !== 'sagittal' || (key !== 'pelvis' && key !== 'symmetry')) &&
-      (key !== 'symmetry' || (gaitCounts.left > 0 && gaitCounts.right > 0)) &&
-      (key !== 'cadence' || (gaitCounts.left > 0 && gaitCounts.right > 0));
+      (key !== 'symmetry' || (reportPlane !== 'sagittal' && Number.isFinite(temporal?.symmetryPct))) &&
+      (key !== 'cadence' || Number.isFinite(temporal?.cadenceSpm)) &&
+      (reportPlane !== 'sagittal' || (key !== 'pelvis' && key !== 'trunk'));
     stats[key] = supported ? metricStats(analysisData, key) : { count: 0, mean: null };
   }
-  const avgSpeed = Number.isFinite(calibratedSpeed) && calibratedSpeed > 0 ? calibratedSpeed : null;
+  const avgSpeed = calibratedSpeed > 0 && Number.isFinite(calibratedSpeed) ? calibratedSpeed : null;
+  const avgCadence = Number.isFinite(temporal?.cadenceSpm) ? temporal.cadenceSpm : null;
+  const avgSymmetry = reportPlane === 'frontal' && Number.isFinite(temporal?.symmetryPct) ? temporal.symmetryPct : null;
+  const intervalValues = { speed: avgSpeed, cadence: avgCadence, symmetry: avgSymmetry };
   const metricAvailability = Object.fromEntries(METRICS.map(key =>
-    [key, key === 'speed' ? avgSpeed !== null : stats[key].count > 0]));
+    [key, Object.hasOwn(intervalValues, key) ? intervalValues[key] !== null : stats[key].count > 0]));
   const qualityMetrics = Object.fromEntries(METRICS.map(key => [key, {
     availableFrames: stats[key].count, totalFrames: total,
     availabilityRatio: total > 0 ? stats[key].count / total : 0
   }]));
-  const durationMs = analysisData.reduce((max, row) => {
+  const durationMs = coverage?.expectedMs ?? analysisData.reduce((max, row) => {
     const time = row.elapsedMs ?? row.timestamp;
     return Number.isFinite(time) ? Math.max(max, time) : max;
   }, 0);
-  const validFrames = analysisData.length;
+  const validFrames = coverage?.usableFrames ?? analysisData.length;
   const validFrameRatio = total > 0 ? validFrames / total : 0;
   const sessionDate = new Date(sessionTimestamp ?? Date.now());
   const captureModeLabel = captureMode === 'video' ? '動画ファイル' : 'カメラ';
   const adoptPercent = (validFrameRatio * 100).toFixed(1);
-  const qualitySummary = `取得: ${captureModeLabel} | 有効フレーム: ${validFrames}/${total} (${adoptPercent}%) | 接地候補: 左 ${gaitCounts.left}回・右 ${gaitCounts.right}回`;
+  const qualitySummary = `取得: ${captureModeLabel} | 採用/処理フレーム: ${validFrames}/${total} (${adoptPercent}%) | 接地候補: 左 ${gaitCounts.left}回・右 ${gaitCounts.right}回`;
   const metricKeys = reportPlane === 'sagittal'
     ? ['cadence', 'leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle']
     : ['cadence', 'symmetry', 'trunk'];
@@ -99,29 +91,25 @@ export function createReportSummary({
   } else {
     comments.push('計測値は撮影条件と検出結果に左右されます。映像と合わせて確認してください。');
   }
-  if (!metricAvailability.cadence) comments.push('ケイデンス未計測。接地候補と歩行区間を確認してください。');
-  if (reportPlane === 'frontal' && !metricAvailability.symmetry) {
-    comments.push('歩行時間の対称性は、左右両方向のステップ間隔が不足しているため未計測です。');
-  }
+  if (!metricAvailability.cadence && !temporal) comments.push('ケイデンス未計測。' + temporalUnavailableText(coverage?.reason));
 
   return {
     patientId, sessionId: sessionId || buildSessionId({ patientId, sessionTimestamp: sessionDate }),
-    appVersion, reportPlane, captureMode, stepCount, gaitCounts, sessionTimestamp: sessionDate,
+    appVersion, reportPlane, captureMode, gaitCounts, sessionTimestamp: sessionDate,
+    measurementSchemaVersion: 2,
+    stepCount: avgCadence !== null && Number.isInteger(temporal?.acceptedIntervals) ? temporal.acceptedIntervals : null,
+    coverage, temporal, speedCalibration: avgSpeed === null ? null : calibration,
     sessionDateLabel: sessionDate.toLocaleDateString('ja-JP'), durationMs, dataPoints: analysisData.length,
     validFrames, totalProcessedFrames: total, validFrameRatio,
     missingLandmarkRatio: total > 0 ? (total - validFrames) / total : 0,
     gaitEventDetected: gaitCounts.left + gaitCounts.right > 0,
     speedPolicyLabel: avgSpeed === null ? 'unavailable' : 'measured-distance',
     metricAvailability, qualityMetrics, qualitySummary, comments, avgSpeed,
-    avgCadence: stats.cadence.mean, avgSymmetry: stats.symmetry.mean,
+    avgCadence, avgSymmetry,
     avgTrunk: stats.trunk.mean, avgPelvis: stats.pelvis.mean,
     avgLeftKnee: stats.leftKnee.mean, avgRightKnee: stats.rightKnee.mean,
     avgLeftHip: stats.leftHip.mean, avgRightHip: stats.rightHip.mean,
     avgLeftAnkle: stats.leftAnkle.mean, avgRightAnkle: stats.rightAnkle.mean,
-    kneeDiff: reportPlane === 'sagittal' ? pairedDifference(analysisData, 'leftKnee', 'rightKnee') : null,
-    hipDiff: reportPlane === 'sagittal' ? pairedDifference(analysisData, 'leftHip', 'rightHip') : null,
-    ankleDiff: reportPlane === 'sagittal' ? pairedDifference(analysisData, 'leftAnkle', 'rightAnkle') : null,
-    thresholds: REPORT_THRESHOLDS[reportPlane],
     kneePeaks, hipAngleNote: 'trunk-thigh-angle'
   };
 }

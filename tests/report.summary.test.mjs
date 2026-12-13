@@ -7,7 +7,7 @@ const events = [
   { type: 'right_heel_strike', timestamp: 500 },
   { type: 'left_heel_strike', timestamp: 1000 }
 ];
-const base = { patientId: 'TEST-A', sessionId: 'session-TEST-A', analysisPlane: 'frontal', stepCount: 3, gaitEvents: events };
+const base = { patientId: 'TEST-A', sessionId: 'session-TEST-A', analysisPlane: 'frontal', gaitEvents: events };
 
 test('averageMetric excludes missing values and preserves a measured zero', () => {
   const data = [{ x: null }, { x: 0 }, { x: 20 }, { x: NaN }];
@@ -21,16 +21,23 @@ test('report keeps session identity, frame coverage, and both gait-event counts'
     ...base,
     analysisData: [{ elapsedMs: 0, cadence: null, symmetry: null, trunk: 0 },
       { elapsedMs: 1000, cadence: 120, symmetry: 100, trunk: 5 }],
-    captureMode: 'video', totalProcessedFrames: 4, calibratedSpeed: .9, sessionTimestamp: Date.UTC(2026, 0, 2)
+    captureMode: 'video', totalProcessedFrames: 4, calibratedSpeed: .9, sessionTimestamp: Date.UTC(2026, 0, 2),
+    calibration: { distanceMeters: 1.8, startSec: 2, endSec: 4 },
+    coverage: { expectedMs: 2000, observedMs: 1500, coverageRatio: .75, processedFrames: 4, usableFrames: 2, longestUncoveredMs: 500 },
+    temporal: { cadenceSpm: 117, symmetryPct: 95, acceptedIntervals: 2 }
   });
   assert.equal(summary.sessionId, 'session-TEST-A');
   assert.equal(summary.patientId, 'TEST-A');
   assert.equal(summary.avgSpeed, .9);
   assert.equal(summary.speedPolicyLabel, 'measured-distance');
-  assert.equal(summary.avgCadence, 120);
-  assert.equal(summary.avgSymmetry, 100);
+  assert.equal(summary.avgCadence, 117);
+  assert.equal(summary.avgSymmetry, 95);
+  assert.equal(summary.stepCount, 2);
+  assert.equal(summary.measurementSchemaVersion, 2);
+  assert.deepEqual(summary.speedCalibration, { distanceMeters: 1.8, startSec: 2, endSec: 4 });
+  assert.equal(summary.coverage.longestUncoveredMs, 500);
   assert.equal(summary.avgTrunk, 2.5);
-  assert.equal(summary.durationMs, 1000);
+  assert.equal(summary.durationMs, 2000);
   assert.deepEqual(summary.gaitCounts, { left: 2, right: 1 });
   assert.deepEqual(summary.qualityMetrics.cadence, { availableFrames: 1, totalFrames: 4, availabilityRatio: .25 });
   assert.ok(summary.qualitySummary.includes('動画ファイル'));
@@ -50,7 +57,7 @@ test('unsupported/missing sample fixtures do not produce an overall positive cli
   assert.doesNotMatch(summary.comments.join(' '), /全体的に良好|正常/);
 });
 
-test('sagittal paired differences use comparable frames and never infer pelvic pitch or symmetry', () => {
+test('sagittal reports leave same-frame differences, pelvic pitch and symmetry out', () => {
   const summary = createReportSummary({
     ...base, analysisPlane: '', currentPlane: 'sagittal',
     analysisData: [
@@ -61,8 +68,8 @@ test('sagittal paired differences use comparable frames and never infer pelvic p
   assert.equal(summary.reportPlane, 'sagittal');
   assert.equal(summary.avgLeftKnee, 15);
   assert.equal(summary.avgRightKnee, 10);
-  assert.equal(summary.kneeDiff, 10);
-  assert.equal(summary.hipDiff, null);
+  assert.equal(Object.hasOwn(summary, 'kneeDiff'), false);
+  assert.equal(Object.hasOwn(summary, 'hipDiff'), false);
   assert.equal(summary.avgSymmetry, null);
   assert.equal(summary.avgPelvis, null);
 });
@@ -74,4 +81,16 @@ test('left and right knee extrema are summarized but no disease or stage is infe
   assert.equal(summary.avgLeftKnee, 0);
   assert.equal(summary.kneePeaks, kneePeaks);
   assert.doesNotMatch(summary.comments.join(' '), /要注意|良好/);
+});
+
+test('missing timing quality never publishes per-frame cadence, symmetry or a step total', () => {
+  const data = [{ elapsedMs: 0, cadence: 115, symmetry: 95 }];
+  for (const temporal of [null, { cadenceSpm: null, symmetryPct: null, acceptedIntervals: 2, reason: 'insufficient-coverage' }]) {
+    const summary = createReportSummary({ ...base, analysisData: data, temporal });
+    assert.equal(summary.avgCadence, null);
+    assert.equal(summary.avgSymmetry, null);
+    assert.equal(summary.stepCount, null);
+    assert.equal(summary.qualityMetrics.cadence.availableFrames, 0);
+    assert.deepEqual(summary.gaitCounts, { left: 2, right: 1 });
+  }
 });

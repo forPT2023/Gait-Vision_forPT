@@ -60,7 +60,7 @@ test('getPhoneFlowState exposes capture, analyzing, and results states for phone
     view: 'analyzing',
     captureSurfaceVisible: false,
     stageLabel: '解析中',
-    metaLabel: '点:42 歩:8',
+    metaLabel: '採用フレーム 42 ／ 接地候補 8',
     showMeta: true,
     quickActionsVisible: false,
     chartsVisible: false,
@@ -81,7 +81,7 @@ test('getPhoneFlowState exposes capture, analyzing, and results states for phone
     view: 'results',
     captureSurfaceVisible: false,
     stageLabel: '結果',
-    metaLabel: '点:108 歩:23',
+    metaLabel: '採用フレーム 108 ／ 接地候補 23',
     showMeta: true,
     quickActionsVisible: true,
     chartsVisible: true,
@@ -142,7 +142,7 @@ test('applyPhoneFlowUi updates the banner and toggle button from state', () => {
       view: 'results',
       captureSurfaceVisible: false,
       stageLabel: '結果',
-      metaLabel: '点:108 歩:23',
+      metaLabel: '採用フレーム 108 ／ 接地候補 23',
       showMeta: true,
       quickActionsVisible: true,
       chartsVisible: true,
@@ -158,7 +158,7 @@ test('applyPhoneFlowUi updates the banner and toggle button from state', () => {
   assert.deepEqual(banner.classList.calls, [['hidden-panel', false]]);
   assert.equal(banner.dataset.view, 'results');
   assert.equal(stage.textContent, '結果');
-  assert.equal(meta.textContent, '点:108 歩:23');
+  assert.equal(meta.textContent, '採用フレーム 108 ／ 接地候補 23');
   assert.equal(meta.style.display, 'block');
   assert.equal(quickActions.style.display, 'flex');
   assert.equal(message.textContent, '結果ステップです。');

@@ -82,7 +82,7 @@ export function createChartController({
     if (notify) notifyReset();
   }
 
-  function updateCharts(dataPoint) {
+  function updateCharts(dataPoint, { maxGapMs = 500, redraw = true } = {}) {
     if (!active || !Number.isFinite(dataPoint?.elapsedMs) || dataPoint.elapsedMs < 0) return;
     const x = dataPoint.elapsedMs / 1000;
     if (lastPointX !== null && x <= lastPointX) return;
@@ -93,7 +93,7 @@ export function createChartController({
       for (const [index, metric] of CHART_METRICS[key].entries()) {
         const series = chart.data.datasets[index].data;
         const value = dataPoint[metric];
-        if (lastPointX !== null && x - lastPointX > 0.5 && series.at(-1)?.y !== null) {
+        if (lastPointX !== null && (x - lastPointX) * 1000 > maxGapMs && series.at(-1)?.y !== null) {
           series.push(toChartPoint((lastPointX + x) / 2, null));
         }
         series.push(toChartPoint(x, value));
@@ -102,8 +102,15 @@ export function createChartController({
       }
     }
     lastPointX = x;
-    if (now() - lastRedraw >= 100) drawCharts();
+    if (redraw && now() - lastRedraw >= 100) drawCharts();
   }
 
-  return { initCharts, startCharts, pauseCharts, resetCharts, updateCharts };
+  function showAnalysis(frames, { maxGapMs } = {}) {
+    resetCharts({ notify: false });
+    startCharts();
+    for (const frame of frames.slice(-CHART_POINT_LIMIT)) updateCharts(frame, { maxGapMs, redraw: false });
+    pauseCharts();
+  }
+
+  return { initCharts, startCharts, pauseCharts, resetCharts, updateCharts, showAnalysis };
 }

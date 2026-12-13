@@ -76,6 +76,8 @@
     .phone-stage-grid .accent-action { background: #1e293b; border-color: #38bdf8; color: #bae6fd; }
     .phone-stage-grid .muted-action { background: #111827; border-color: #475569; color: #cbd5e1; }
     .phone-stage-note { margin-top: 0.55rem; color: #94a3b8; font-size: 0.73rem; line-height: 1.4; }
+    body[data-device-mode="phone"] #video-share-instructions,
+    #video-share-instructions:empty, #phone-video-share-instructions:empty { display: none; }
     body[data-device-mode="phone"][data-phone-flow-view="capture"] .phone-results-only,
     body[data-device-mode="phone"][data-phone-flow-view="analyzing"] .phone-results-only,
     body[data-device-mode="phone"][data-phone-flow-view="results"] .phone-capture-only { display: none !important; }
@@ -158,7 +160,8 @@
       body > :not(#print-report) { display: none !important; }
       html, body { height: auto !important; overflow: visible !important; background: white !important; }
       #print-report { display: block !important; }
-      #print-report { position: absolute; top: 0; left: 0; width: 100%; background: white; color: black; font-size: 10px !important; }
+      #print-report { position: static; width: 100%; font-size: 10px !important; }
+      .report-paper-pdf { display: none !important; }
       #print-report canvas { display: block !important; max-width: 100%; height: auto !important; }
       #print-report .report-chart-box, #print-report tr { break-inside: avoid; }
       #print-report h1 { font-size: 16px !important; margin: 0 0 8px 0 !important; }
@@ -173,11 +176,11 @@
     .report-compact h1 { font-size: 1.5rem; margin-bottom: 0.5rem; text-align: center; }
     .report-compact h2 { font-size: 1.1rem; margin: 0.75rem 0 0.25rem 0; padding-bottom: 0.25rem; border-bottom: 2px solid #2563eb; }
     .report-compact p { margin: 0.25rem 0; }
-    .report-info-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-bottom: 0.75rem; }
+    .report-info-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin-bottom: 0.75rem; }
     .report-info-item { background: #f1f5f9; padding: 0.4rem; border-radius: 0.25rem; text-align: center; }
     .report-info-label { font-size: 0.75rem; color: #475569; }
-    .report-info-value { font-weight: bold; color: #0f172a; }
-    .report-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin: 0.5rem 0; }
+    .report-info-value { font-weight: bold; color: #0f172a; overflow-wrap: break-word; overflow-wrap: anywhere; }
+    .report-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; margin: 0.5rem 0; }
     .report-metric-card { background: #ffffff; border: 1px solid #e2e8f0; padding: 0.5rem; border-radius: 0.25rem; text-align: center; }
     .report-metric-label { font-size: 0.7rem; color: #475569; }
     .report-metric-value { font-size: 1.1rem; font-weight: bold; color: #0f172a; margin: 0.25rem 0; }
@@ -185,15 +188,26 @@
     .report-table { width: 100%; border-collapse: collapse; margin: 0.5rem 0; font-size: 0.85rem; }
     .report-table th { background: #0f172a; color: white; padding: 0.4rem; text-align: left; font-size: 0.8rem; }
     .report-table td { padding: 0.4rem; border-bottom: 1px solid #e2e8f0; color: #0f172a; }
-    .report-charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0.5rem 0; }
-    .report-chart-box { background: white; border: 1px solid #e2e8f0; padding: 0.5rem; border-radius: 0.25rem; }
+    .report-charts-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0.5rem 0; }
+    .report-chart-box { min-width: 0; background: white; border: 1px solid #e2e8f0; padding: 0.5rem; border-radius: 0.25rem; }
     .report-chart-mini { height: 140px; }
     .report-comments { background: #fef3c7; border-left: 3px solid #f59e0b; padding: 0.5rem; margin: 0.5rem 0; font-size: 0.8rem; color: #78350f; }
     @media (max-width: 768px) {
-      .report-info-grid { grid-template-columns: repeat(2, 1fr); }
-      .report-metrics { grid-template-columns: repeat(2, 1fr); }
-      .report-charts-row { grid-template-columns: 1fr; }
+      .report-info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .report-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .report-charts-row { grid-template-columns: minmax(0, 1fr); }
     }
+    .report-paper {
+      background: #fff; color: #0f172a; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+    }
+    .report-paper-pdf {
+      position: absolute; left: -1200px; top: 0; display: flow-root; padding: 2px;
+    }
+    .report-paper > h1 { font-size: 22px; text-align: center; margin: 0 0 13px; }
+    .report-paper .report-info-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .report-paper .report-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .report-paper .report-charts-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .report-paper .report-chart-mini { display: block; max-width: 100%; }
     #print-report { display: none; }
     #consent-screen, #patient-screen { position: fixed; top: 0; left: 0; width: 100%; height: var(--app-height, 100dvh); background: #0a0e1a; display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1rem; }
     #consent-screen.hidden, #patient-screen.hidden { display: none; }
@@ -224,8 +238,8 @@
     #report-modal-content p { color: #1e293b; margin-bottom: 0.5rem; }
     #report-modal-content h2 { color: #0f172a; font-size: 1.25rem; margin-top: 1.5rem; margin-bottom: 0.75rem; }
     #report-modal-content hr { margin: 1rem 0; border: 1px solid #cbd5e1; }
-    #report-modal-content .button-group { display: flex; gap: 0.75rem; margin-top: 2rem; }
-    #report-modal-content .button-group button { flex: 1; padding: 0.75rem 1.5rem; border-radius: 0.5rem; border: none; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    #report-modal-content .button-group { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2rem; }
+    #report-modal-content .button-group button { flex: 1 0 6rem; padding: 0.75rem 0.5rem; border-radius: 0.5rem; border: none; font-weight: 600; cursor: pointer; transition: all 0.2s; }
     #report-modal-content .btn-print { background: #3b82f6; color: white; }
     #report-modal-content .btn-print:hover { background: #2563eb; }
     #report-modal-content .btn-close { background: #64748b; color: white; }
@@ -392,7 +406,7 @@
         <div id="phone-flow-message">ステップ1: スマホで動画を撮影またはアップロードしてください。</div>
         <div id="phone-flow-meta">前回結果: まだありません</div>
         <div id="phone-flow-quick-actions" class="phone-results-only">
-          <button id="btn-phone-analyzed-video" disabled>💾 解析動画</button>
+          <button id="btn-phone-analyzed-video" aria-describedby="phone-video-share-instructions" disabled>💾 解析動画</button>
           <button id="btn-phone-report" disabled>📄 レポート</button>
           <button id="btn-phone-csv" disabled>📊 CSV</button>
         </div>
@@ -416,13 +430,14 @@
       <div class="phone-stage-results">
         <div class="phone-stage-title">結果閲覧・出力</div>
         <div class="phone-stage-grid">
-          <button id="btn-phone-stage-save" class="success-action">🎥 解析動画を保存</button>
+          <button id="btn-phone-stage-save" class="success-action" aria-describedby="phone-video-share-instructions">🎥 解析動画を保存</button>
           <button id="btn-phone-stage-report" class="accent-action">📄 レポートを閲覧</button>
           <button id="btn-phone-stage-csv" class="muted-action">📊 CSVを出力</button>
           <button id="btn-phone-stage-settings" class="warn-action">🗑️ データ管理</button>
           <button id="btn-phone-stage-back" class="warn-action">↩️ ① 取得に戻る</button>
           <button id="btn-phone-stage-guide" class="muted-action">📖 指標ガイド</button>
         </div>
+        <p id="phone-video-share-instructions" class="phone-stage-note" role="status"></p>
       </div>
     </div>
     <div id="phone-capture-hint">動画を選択すると「元動画プレビュー」に表示されます。解析完了後は「結果を確認」から、映像と波形を一緒に確認できます。</div>
@@ -481,7 +496,7 @@
         <span class="tooltiptext">分析・録画を開始（カメラ起動後に使用可能）</span>
       </div>
       <div class="tooltip phone-results-only">
-        <button id="btn-save-analyzed-video" class="btn-success" disabled>💾 解析動画</button>
+        <button id="btn-save-analyzed-video" class="btn-success" aria-describedby="video-share-instructions" disabled>💾 解析動画</button>
         <span class="tooltiptext">解析済み動画を保存（動画解析後に使用可能）</span>
       </div>
       <div class="tooltip">
@@ -513,6 +528,7 @@
         <span class="tooltiptext">各指標の意味・活用法・注意事項を解説</span>
       </div>
     </div>
+    <p id="video-share-instructions" class="workflow-note" role="status"></p>
   </div>
 
   <dialog id="capture-setup" class="workflow-dialog" aria-labelledby="capture-setup-title">
@@ -527,7 +543,7 @@
       <div class="workflow-grid">
         <label>履物 <select id="capture-footwear"><option value="">未記録</option><option>裸足</option><option>靴</option><option>装具あり</option><option>その他</option></select></label>
         <label>補助具 <select id="capture-assistance"><option value="">未記録</option><option>なし</option><option>杖</option><option>歩行器</option><option>介助あり</option><option>その他</option></select></label>
-        <label>撮影位置 <select id="capture-camera"><option value="">未記録</option><option>正面</option><option>背面</option><option>左側</option><option>右側</option></select></label>
+        <label>撮影位置 <select id="capture-camera"><option value="">未記録</option><option>正面</option><option>背面</option><option value="左側">対象者の左側</option><option value="右側">対象者の右側</option></select></label>
       </div>
       <label><input type="checkbox" id="capture-persist" checked> 今回の数値結果をこのブラウザに保存する</label>
     </section>
@@ -586,13 +602,15 @@
       <output id="review-position-status"></output>
       <div class="workflow-grid"><label>波形の指標 <select id="review-metric"></select></label></div>
       <canvas id="review-plot" class="workflow-plot" width="640" height="110" aria-label="時系列波形と左右の接地。時間の変更は上のスライダーでも操作できます。"></canvas>
+      <p class="workflow-note">接地の目印は上が左、下が右です。破線はステップ時間の集計に採用しなかった候補です。</p>
       <details class="workflow-section">
         <summary>接地イベントを目視で修正</summary>
-        <p>動画を停止し、接地したフレームで左・右を指定します。現在位置の前後0.18秒以内にある最も近い接地は置き換えられます。</p>
+        <p>動画を停止し、足が接地した位置で左・右を指定します。同じ観測区間の前後0.18秒以内に接地候補があれば置き換えます。候補を外して最初から付け直すこともできます。</p>
         <div class="workflow-actions">
           <button type="button" data-foot-contact="left">左接地を設定</button>
           <button type="button" data-foot-contact="right">右接地を設定</button>
           <button type="button" data-foot-contact="remove">最寄りの接地を削除</button>
+          <button type="button" data-foot-contact="clear">接地候補をすべて外す</button>
           <button type="button" data-foot-contact="reset">自動検出に戻す</button>
         </div>
         <output id="review-contact-status" aria-live="polite"></output>
@@ -671,7 +689,7 @@
     </div>
   </div>
 
-  <div id="print-report">
+  <div id="print-report" class="report-paper">
     <h1>Gait VISION forPT - 分析レポート</h1>
     <div id="report-content"></div>
   </div>
@@ -684,18 +702,21 @@
 
   <script type="module">
     import { LM, createInitialEmaValues } from './src/analysis/constants.js';
-    import { buildAnalysisDataPoint, buildFrameMetrics, calculateCalibratedSpeed, recomputeGaitMetrics } from './src/analysis/session.js';
-    import { calcJointAngles, calcLandmarkQuality, detectGaitEvent, KneePeakTracker, QUALITY_THRESHOLD_HIGH, QUALITY_THRESHOLD_LOW } from './src/analysis/metrics.js';
+    import { buildAnalysisDataPoint, buildFrameMetrics, calculateCalibratedSpeed } from './src/analysis/session.js';
+    import { calcJointAngles, calcLandmarkQuality, createGaitContactTracker, QUALITY_THRESHOLD_HIGH, QUALITY_THRESHOLD_LOW } from './src/analysis/metrics.js';
+    import { MAX_OBSERVATION_GAP_MS, segmentIncludesTimestamp } from './src/analysis/gaitQuality.js';
+    import { measureGait } from './src/analysis/result.js';
     import { buildStoredPatientIdState, clearAppPreferences, hasStoredConsent, persistConsent, persistPatientId } from './src/app/bootstrap.js';
     import { buildSessionRecord } from './src/app/session.js';
     import { makeSessionContext, fixFootContact } from './src/app/workflow.js';
     import { createCaptureSetup, createHistoryPanel, createResultReview } from './src/ui/workflow.js';
     import { createInitialAnalysisState, createStartedAnalysisState } from './src/app/state.js';
-    import { applyPdfImageLayout, buildPdfImageLayout, buildReportHtml } from './src/report/render.js';
+    import { buildReportHtml } from './src/report/render.js';
+    import { addReportPagesToPdf } from './src/report/pdf.js';
     import { createReportSummary } from './src/report/summary.js';
     import { APP_VERSION_LABEL, buildSessionId } from './src/config/app.js';
     import { createChartController } from './src/ui/charts.js';
-    import { applyPatientValidationUI, applyPlaneModeUI, disableRecordButton, enableAnalysisExportButtons, formatPatientDisplay, setRecordButtonForActiveAnalysis, setRecordButtonForActiveRecording, setRecordButtonForCameraMode, setRecordButtonForVideoMode } from './src/ui/controls.js';
+    import { applyPatientValidationUI, applyPlaneModeUI, disableRecordButton, enableAnalysisExportButtons, formatPatientDisplay, getVideoSharePresentation, setRecordButtonForActiveAnalysis, setRecordButtonForActiveRecording, setRecordButtonForCameraMode, setRecordButtonForVideoMode } from './src/ui/controls.js';
     import { applyDeviceModeUi, detectDeviceMode } from './src/ui/deviceMode.js';
     import { applyPhoneFlowUi, applyPhoneQuickActionState, getPhoneFlowState, getPhoneQuickActionDisabledState } from './src/ui/phoneFlow.js';
     import { showNotification as renderNotification } from './src/ui/notifications.js';
@@ -718,7 +739,7 @@
     import { buildExportFrames, createSourceFrameRateSampler, drawVideoInRealTime, normalizeVideoRange, seekDecodedVideoFrame, withVideoDeadline } from './src/video/export.js';
 
     // ── VERSION TAG (for cache-busting verification) ──────────────────────────────
-    console.log('[Gait-Vision] v3.10.73 loaded — session identity, metric validity, review and history');
+    console.log('[Gait-Vision] v3.10.75 loaded — gait quality, step timing and knee cycles');
 
     // ── DEBUG LOG PANEL (スマホ Safari 診断用) ────────────────────────────────────
     // sessionStorage にログを永続化することで、画面がリセットされた後でも読み出せる。
@@ -862,27 +883,13 @@
     let fpsCounter = 0;
     let fpsStartTime = performance.now();
     let analysisData = [];
-    let prevLandmarks = null;
-    let prevWorldLandmarks = null;
     let prevTimestamp = null;
     let gaitEvents = [];
-    let stepCount = 0;
     let analysisFrameCount = 0;
-    let lastHeelStrikeTime = 0;
-    let lastLeftHeelStrikeTime = 0;
-    let lastRightHeelStrikeTime = 0;
-    let leftHeelState = 'stable';
-    let rightHeelState = 'stable';
-    let emaLeftHeelY  = null;
-    let emaRightHeelY = null;
-    let leftSwingPeak  = null;
-    let rightSwingPeak = null;
-    let leftEventCount  = 0;
-    let rightEventCount = 0;
-    let leftHadDownPhase  = false;
-    let rightHadDownPhase = false;
     let emaValues = createInitialEmaValues();
-    let kneePeakTracker = new KneePeakTracker();
+    const contactTracker = createGaitContactTracker({ maxGapMs: MAX_OBSERVATION_GAP_MS });
+    let observationSamples = [];
+    let observationStartMs = null;
 
     let videoFileUrl = null;
     // iOS Safari では fetch(objectURL) が制限されるため、
@@ -937,25 +944,9 @@
       analysisStartEpochMs,
       analysisStartMpTimestamp,
       analysisData,
-      prevLandmarks,
-      prevWorldLandmarks,
       prevTimestamp,
       gaitEvents,
-      stepCount,
       analysisFrameCount,
-      lastHeelStrikeTime,
-      lastLeftHeelStrikeTime,
-      lastRightHeelStrikeTime,
-      leftHeelState,
-      rightHeelState,
-      emaLeftHeelY,
-      emaRightHeelY,
-      leftSwingPeak,
-      rightSwingPeak,
-      leftEventCount,
-      rightEventCount,
-      leftHadDownPhase,
-      rightHadDownPhase,
       emaValues
     } = createInitialAnalysisState({ createInitialEmaValues }));
 
@@ -1261,12 +1252,6 @@
         state
       });
 
-      // iOS Safari では共有シートが開くため、クイックアクションボタンのラベルを更新
-      const _qaBtn = document.getElementById('btn-phone-analyzed-video');
-      if (_qaBtn && _isIOSShareAvailable) {
-        _qaBtn.textContent = '📤 解析動画';
-      }
-
       syncPhoneStageActions(state);
     }
 
@@ -1301,16 +1286,26 @@
           ? '⏳ 解析プレビュー生成中'
           : (canStop ? '⏹ 解析停止' : '▶️ 解析開始');
       }
-      if (saveButton) {
-        saveButton.disabled = state.analyzedVideoDisabled || isGeneratingAnalyzedPreview;
-        // iOS Safari では共有シートが開くため、ラベルをiOS向けに変える
-        if (!saveButton.dataset.labelUpdated) {
-          saveButton.textContent = _isIOSShareAvailable ? '📤 解析動画を共有' : '🎥 解析動画を保存';
-          saveButton.dataset.labelUpdated = '1';
-        }
-      }
+      const exportBusy = isGeneratingAnalyzedPreview || isSavingAnalyzedVideo;
+      const quickVideoButton = document.getElementById('btn-phone-analyzed-video');
+      saveButton.disabled = quickVideoButton.disabled = state.analyzedVideoDisabled || exportBusy;
+      syncVideoShareLabels({ exportDisabled: state.analyzedVideoDisabled, exportBusy, saveButton, quickVideoButton });
       if (reportButton) reportButton.disabled = state.reportDisabled;
       if (csvButton) csvButton.disabled = state.csvDisabled;
+    }
+
+    function syncVideoShareLabels({ exportDisabled, exportBusy, saveButton, quickVideoButton }) {
+      if (!_isIOSShareAvailable) return;
+      const { label, instructions } = getVideoSharePresentation({
+        ready: isAnalyzedVideoReady(), busy: exportBusy, available: !exportDisabled
+      });
+      for (const button of [saveButton, quickVideoButton, workflowEl('btn-save-analyzed-video')]) {
+        if (button.textContent !== label) button.textContent = label;
+      }
+      for (const id of ['phone-video-share-instructions', 'video-share-instructions']) {
+        const element = workflowEl(id);
+        if (element.textContent !== instructions) element.textContent = instructions;
+      }
     }
 
     function syncDeviceModeUi() {
@@ -1328,7 +1323,7 @@
         hasAnalysisData: analysisData.length > 0,
         isAnalyzing,
         analysisPoints: analysisData.length,
-        stepCount,
+        stepCount: gaitEvents.length,
         hasVideoFile: !!videoFileUrl
       });
       // syncUI は解析中に 18ms 間隔で呼ばれるため、isAnalyzing=true 中はログを省略する
@@ -2027,7 +2022,8 @@
       completedResult = null;
       analysisData = [];
       gaitEvents = [];
-      stepCount = 0;
+      observationSamples = [];
+      observationStartMs = null;
       saveState = '';
       captureSetup.resetExportMode();
       workflowEl('quick-video-export-mode').value = 'skeleton';
@@ -2070,10 +2066,9 @@
 
     function summarizeResult(result) {
       const { context } = result;
-      const calibration = context.calibration;
-      const calibratedSpeed = calibration && result.range &&
-        calibration.startSec >= result.range.startSec && calibration.endSec <= result.range.endSec + .001
-        ? calculateCalibratedSpeed(calibration) : null;
+      const input = context.calibration;
+      const calibration = input && result.range &&
+        input.startSec >= result.range.startSec && input.endSec <= result.range.endSec + .001 ? input : null;
       return createReportSummary({
         analysisData: result.frames,
         analysisPlane: context.plane,
@@ -2082,18 +2077,31 @@
         captureMode: context.captureMode,
         sessionTimestamp: context.timestamp,
         totalProcessedFrames: result.processedFrames,
-        stepCount: result.events.length,
         gaitEvents: result.events,
-        kneePeaks: result.kneePeaks,
-        calibratedSpeed
+        coverage: result.measurement.coverage,
+        temporal: result.measurement.temporal,
+        kneePeaks: result.measurement.kneePeaks,
+        calibration,
+        calibratedSpeed: calibration ? calculateCalibratedSpeed(calibration) : null
       });
+    }
+
+    function updateGaitMeasurements(result, events) {
+      result.events = events;
+      result.measurement = measureGait({
+        frames: result.poseFrames, events, samples: result.samples,
+        startMs: result.observationStartMs, endMs: result.observationEndMs,
+        plane: result.context.plane, camera: result.context.conditions.camera
+      });
+      result.frames = result.measurement.frames;
+      result.summary = summarizeResult(result);
     }
 
     function buildResultRecord(result) {
       const { context, summary } = result;
       return buildSessionRecord({
         patientId: context.patientId, analysisPlane: context.plane, captureMode: context.captureMode,
-        analysisData: result.frames, gaitEvents: result.events, stepCount: result.events.length,
+        analysisData: result.frames, gaitEvents: result.events, stepCount: summary.stepCount,
         analysisFrameCount: result.processedFrames, sessionTimestamp: context.timestamp, sessionId: context.sessionId,
         conditions: context.conditions, summary, completion: result.completion, speedPolicyLabel: summary.speedPolicyLabel,
         videoStartSec: result.url ? result.videoStartSec : null
@@ -2129,14 +2137,16 @@
         else if (reason !== 'ended') recordVideoAnalysisStopTime();
       }
       if (analysisData.length > 0) {
+        const endMs = analysisVideoRange
+          ? Math.max(analysisVideoRange.endSec * 1000 + mpTimestampOffset, observationStartMs)
+          : getCurrentMediaPipeTimestamp();
         const result = {
           context: currentSession,
-          frames: analysisData,
-          automaticFrames: analysisData,
-          events: gaitEvents.slice(),
+          poseFrames: analysisData,
+          samples: observationSamples,
+          observationStartMs,
+          observationEndMs: endMs,
           automaticEvents: gaitEvents.slice(),
-          kneePeaks: kneePeakTracker.getSummary(),
-          automaticPeaks: kneePeakTracker.getSummary(),
           url: currentSession.captureMode === 'video' ? videoFileUrl : null,
           videoBlob: currentSession.captureMode === 'video' ? videoFileBlob : null,
           range: analysisVideoRange ? { ...analysisVideoRange } : null,
@@ -2145,47 +2155,53 @@
           videoStartSec: analysisVideoStartMs / 1000,
           canvasWidth: analysisCanvasWidth, canvasHeight: analysisCanvasHeight,
           videoWidth: analysisVideoWidth, videoHeight: analysisVideoHeight,
-          maxGapMs: Math.min(450, Math.max(110, 2500 / Math.max(1, estimateAnalysisFrameRate()))),
+          maxGapMs: MAX_OBSERVATION_GAP_MS,
           completion: reason === 'ended' || (currentSession.captureMode === 'camera' && reason === 'stopped') ? 'complete' : 'partial',
           storageId: null
         };
-        result.summary = summarizeResult(result);
+        updateGaitMeasurements(result, result.automaticEvents);
+        analysisData = result.frames;
         completedResult = result;
         saveState = currentSession.persist ? '保存を準備中…' : '今回は端末内に保存しません';
       } else {
         saveState = '有効な骨格データがありません。全身が映る区間を選んでください。';
       }
       stopAllProcessing();
-      if (!completedResult) {
-        return;
-      }
+      if (!completedResult) return;
+      chartController.showAnalysis(completedResult.frames, { maxGapMs: completedResult.maxGapMs });
       await persistResult(completedResult);
     }
 
     async function correctContact(action, timeSec) {
       const result = completedResult;
       if (!result?.url || !Number.isFinite(result.mpStart) || correctionPending) return '修正できる解析結果がありません。';
-      const events = action === 'reset' ? result.automaticEvents.slice() : fixFootContact(result.events, {
-        action, timestamp: Math.round(result.mpStart + (timeSec - result.videoStartSec) * 1000),
-        minTime: Math.ceil(result.mpStart + result.frames[0].elapsedMs),
-        maxTime: Math.floor(result.mpStart + result.frames.at(-1).elapsedMs)
-      });
+      let events;
+      if (action === 'reset') events = result.automaticEvents;
+      else if (action === 'clear') events = [];
+      else {
+        const timestamp = Math.round(result.mpStart + (timeSec - result.videoStartSec) * 1000);
+        const segment = result.measurement.segments.find(candidate => segmentIncludesTimestamp([candidate], timestamp));
+        if (!segment) return '両足を連続して確認できる区間で接地を修正してください。';
+        events = fixFootContact(result.events, {
+          action, timestamp,
+          minTime: result.observationStartMs, maxTime: result.observationEndMs,
+          isEligible: event => segmentIncludesTimestamp([segment], event.timestamp)
+        });
+      }
       if (!events) return 'その時刻には修正できる接地がありません。解析データがある位置を選んでください。';
       correctionPending = true;
       syncWorkflowUi();
       try {
-        const { analysisData: updatedFrames, kneePeaks } = action === 'reset'
-          ? { analysisData: result.automaticFrames, kneePeaks: result.automaticPeaks }
-          : recomputeGaitMetrics(result.automaticFrames, events, result.context.plane);
-        result.events = gaitEvents = events;
-        result.frames = analysisData = updatedFrames;
-        result.kneePeaks = kneePeaks;
-        stepCount = events.length;
-        result.summary = summarizeResult(result);
+        updateGaitMeasurements(result, events);
+        gaitEvents = result.events;
+        analysisData = result.frames;
+        chartController.showAnalysis(result.frames, { maxGapMs: result.maxGapMs });
         resultReview.update(result);
         await pendingPersistence;
         await persistResult(result, { update: true });
-        return action === 'reset' ? '自動検出結果に戻しました。' : '接地イベントと歩行指標を更新しました。';
+        if (action === 'reset') return '自動検出結果に戻しました。';
+        if (action === 'clear') return '接地候補を外しました。動画を確認し、左・右の接地を設定してください。';
+        return '接地イベントと歩行指標を更新しました。';
       } finally { correctionPending = false; syncWorkflowUi(); }
     }
 
@@ -2353,31 +2369,18 @@
           analysisStartEpochMs,
           analysisStartMpTimestamp,
           analysisData,
-          prevLandmarks,
-          prevWorldLandmarks,
           prevTimestamp,
           gaitEvents,
-          stepCount,
-          lastHeelStrikeTime,
-          lastLeftHeelStrikeTime,
-          lastRightHeelStrikeTime,
-          leftHeelState,
-          rightHeelState,
-          emaLeftHeelY,
-          emaRightHeelY,
-          leftSwingPeak,
-          rightSwingPeak,
-          leftEventCount,
-          rightEventCount,
-          leftHadDownPhase,
-          rightHadDownPhase,
           emaValues
         } = createStartedAnalysisState({
           createInitialEmaValues,
           now: () => Date.now()
         }));
-        // createStartedAnalysisState に含まれない変数を明示的にリセット
-        kneePeakTracker = new KneePeakTracker();
+        contactTracker.reset();
+        observationSamples = [];
+        observationStartMs = selectedRange
+          ? Math.floor(selectedRange.startSec * 1000 + mpTimestampOffset)
+          : getCurrentMediaPipeTimestamp();
         completedResult = null;
         resultReview.close();
         saveState = '';
@@ -2506,7 +2509,7 @@
         // 2層防御（StableGateは廃止）:
         //   Layer 1 – ANALYSIS_WARMUP_FRAMES（ハードウォームアップ）:
         //             最初のN検出フレームは描画のみ。
-        //             gaitDetection・kneePeakTracker・EMA更新・データ追加を一切スキップ。
+        //             接地候補・EMA・採用フレームの更新をスキップ。
         //             ウォームアップ完了後にgait状態変数をリセットしてクリーンな状態で開始。
         //             【廃止】StableGate（連続高品質要件）:
         //             矢状面動画では visibility が低くなりがちで、高品質フレームが
@@ -2721,8 +2724,13 @@
           lastDetectForVideoTimestamp = detectTimestamp;
           isProcessingFrame = true;
           let results;
+          const observation = { timestamp: detectTimestamp, usable: false, contactUsable: false };
+          observationSamples.push(observation);
           try {
             results = await poseLandmarker.detectForVideo(canvasElement, detectTimestamp);
+          } catch (error) {
+            contactTracker.reset();
+            throw error;
           } finally {
             isProcessingFrame = false;
           }
@@ -2778,35 +2786,13 @@
             }
 
             // ── Layer 1(WARMUP): 最初のN検出フレームは描画のみ ─────────────────
-            // ウォームアップ中はgait状態機械・kneePeakTracker・EMA・データ追加を一切禁止。
+            // ウォームアップ中は接地候補・EMA・採用フレームの更新をスキップ。
             // 不安定ランドマークで状態変数が汚染されると以降の解析全体に影響する。
             const isInHardWarmup = frameCount <= ANALYSIS_WARMUP_FRAMES;
             if (isInHardWarmup) {
               if (frameCount === 1 || frameCount === ANALYSIS_WARMUP_FRAMES) {
                 dbgLog('[Analysis] HARD-WARMUP frame=' + frameCount + '/' + ANALYSIS_WARMUP_FRAMES
                   + ' quality=' + landmarkQuality.toFixed(3) + ' — all processing skipped');
-              }
-              // ウォームアップ最終フレーム: gait状態変数をクリーンにリセットする
-              if (frameCount === ANALYSIS_WARMUP_FRAMES) {
-                // EMAヒール状態をリセット（プレビューループの残影を消去）
-                emaLeftHeelY  = null;
-                emaRightHeelY = null;
-                leftHeelState   = 'stable';
-                rightHeelState  = 'stable';
-                leftSwingPeak   = null;
-                rightSwingPeak  = null;
-                leftHadDownPhase  = false;
-                rightHadDownPhase = false;
-                leftEventCount  = 0;
-                rightEventCount = 0;
-                // タイムスタンプ系のリセット（安定した歩行検出開始タイミングの確定）
-                lastHeelStrikeTime      = 0;
-                lastLeftHeelStrikeTime  = 0;
-                lastRightHeelStrikeTime = 0;
-                stepCount = 0;
-                gaitEvents.length = 0;
-                warmupComplete = false;
-                dbgLog('[Analysis] HARD-WARMUP complete — gait state RESET. EMA will be initialized on next mid-quality frame.');
               }
               scheduleNext();
               return;
@@ -2816,6 +2802,8 @@
             // WARMUP後も、isMidQuality 未満のフレームは完全スキップ。
             // マーカーは表示するが、EMA更新もデータ追加もしない。
             if (!isMidQuality) {
+              contactTracker.reset();
+              emaValues = createInitialEmaValues();
               if (frameCount % 10 === 0) {
                 dbgLog('[Analysis] LOW-QUALITY frame skipped: score=' + landmarkQuality.toFixed(3) + ' frame=' + frameCount);
               }
@@ -2829,8 +2817,6 @@
             // StableGate（連続高品質要件）は廃止：矢状面動画では visibility が低く
             // 高品質フレームが連続しないため、そのまま詰まる問題を引き起こしていた。
             if (!warmupComplete) {
-              prevLandmarks      = landmarks;
-              prevWorldLandmarks = worldLandmarks;
               prevTimestamp      = detectTimestamp;
               warmupComplete = true;
               console.log('[Analysis] WARMUP COMPLETE — EMA initialized. quality=' + landmarkQuality.toFixed(3)
@@ -2854,90 +2840,26 @@
             const displayEmaAlpha = (deltaT > 0 && deltaT < 2000)
               ? Math.min(0.95, 1 - Math.pow(1 - EMA_DISPLAY_BASE_ALPHA, deltaT / EMA_DISPLAY_BASE_DT))
               : EMA_DISPLAY_BASE_ALPHA;
-            // 前額面では関節角度を計算しない（カメラが正面向きのため矢状面角度は無意味）
-            const gaitDetection = detectGaitEvent({
-              landmarks,
-              prevLandmarks,
-              worldLandmarks,
-              timestamp: detectTimestamp,
-              deltaT,
-              lastHeelStrikeTime,
-              lastLeftHeelStrikeTime,
-              lastRightHeelStrikeTime,
-              leftHeelState,
-              rightHeelState,
-              emaLeftHeelY,
-              emaRightHeelY,
-              leftSwingPeak,
-              rightSwingPeak,
-              leftEventCount,
-              rightEventCount,
-              leftHadDownPhase,
-              rightHadDownPhase,
-              logger: console
-            });
-            lastHeelStrikeTime      = gaitDetection.nextLastHeelStrikeTime;
-            lastLeftHeelStrikeTime  = gaitDetection.nextLastLeftHeelStrikeTime;
-            lastRightHeelStrikeTime = gaitDetection.nextLastRightHeelStrikeTime;
-            leftHeelState   = gaitDetection.nextLeftHeelState;
-            rightHeelState  = gaitDetection.nextRightHeelState;
-            emaLeftHeelY    = gaitDetection.nextEmaLeftHeelY;
-            emaRightHeelY   = gaitDetection.nextEmaRightHeelY;
-            leftSwingPeak   = gaitDetection.nextLeftSwingPeak;
-            rightSwingPeak  = gaitDetection.nextRightSwingPeak;
-            leftEventCount  = gaitDetection.nextLeftEventCount;
-            rightEventCount = gaitDetection.nextRightEventCount;
-            leftHadDownPhase  = gaitDetection.nextLeftHadDownPhase;
-            rightHadDownPhase = gaitDetection.nextRightHadDownPhase;
-            stepCount += gaitDetection.stepIncrement;
-            if (gaitDetection.event) {
-              gaitEvents.push(gaitDetection.event);
-            }
+            const { contactUsable, event } = contactTracker.update({ landmarks, worldLandmarks, timestamp: detectTimestamp });
+            observation.contactUsable = contactUsable;
+            observation.usable = isHighQuality;
+            if (event) gaitEvents.push(event);
 
-            const { angles, emaValues: updatedMetrics, symmetry: kneeSymmetry } = buildFrameMetrics({
-              plane: analysisPlane, worldLandmarks, landmarks, gaitEvents, timestamp: detectTimestamp,
-              previous: emaValues, alpha: displayEmaAlpha
+            const { angles, emaValues: updatedMetrics } = buildFrameMetrics({
+              plane: analysisPlane, worldLandmarks, landmarks, temporal: null,
+              previous: deltaT > MAX_OBSERVATION_GAP_MS ? null : emaValues, alpha: displayEmaAlpha
             });
             emaValues = updatedMetrics;
-            if (analysisPlane === 'sagittal' && isHighQuality && angles) {
-              kneePeakTracker.update(angles.leftKnee, angles.rightKnee, gaitDetection.event);
-            }
 
-            // ── Layer 3: データ追加判定 ────────────────────────────────────────────
-            // 高品質フレームのみ analysisData に追加（中品質はチャートのみ更新）
-            if (isHighQuality) {
-              // 通常採用フレーム
-              const dataPoint = buildAnalysisDataPoint({
-                elapsedMs,
-                analysisStartEpochMs,
-                mpTimestamp: detectTimestamp,
-                landmarks,
-                worldLandmarks,
-                angles,
-                emaValues,
-                kneeSymmetry
-              });
-              analysisData.push(dataPoint);
-              chartController.updateCharts(dataPoint);
-            } else {
-              // 中品質フレーム: EMAで平滑化された値でチャートだけ更新
-              // analysisData には追加しない（レポート精度を守る）
-              const previewPoint = buildAnalysisDataPoint({
-                elapsedMs,
-                analysisStartEpochMs,
-                mpTimestamp: detectTimestamp,
-                landmarks,
-                worldLandmarks,
-                angles,
-                emaValues,
-                kneeSymmetry
-              });
-              chartController.updateCharts(previewPoint);
-            }
-
-            prevLandmarks = landmarks;
-            prevWorldLandmarks = worldLandmarks;
+            const dataPoint = buildAnalysisDataPoint({
+              elapsedMs, analysisStartEpochMs, mpTimestamp: detectTimestamp, landmarks, worldLandmarks, angles, emaValues
+            });
+            if (isHighQuality) analysisData.push(dataPoint);
+            chartController.updateCharts(dataPoint);
             prevTimestamp = detectTimestamp;
+          } else {
+            contactTracker.reset();
+            emaValues = createInitialEmaValues();
           }
 
           updateFPS();
@@ -3818,10 +3740,13 @@
       }
     }
 
+    function isAnalyzedVideoReady(mode = getSelectedVideoExportMode()) {
+      return mode === 'skeleton' ? Boolean(skeletonPreview) : Boolean(analyzedPreviewBlob && analyzedPreviewUrl);
+    }
+
     async function ensureAnalyzedPreviewReady({ onProgress = null, mode = 'overlay' } = {}) {
-      if (mode === 'skeleton' && skeletonPreview) return skeletonPreview;
-      if (mode === 'overlay' && analyzedPreviewBlob && analyzedPreviewUrl) {
-        return { blob: analyzedPreviewBlob, mimeType: analyzedPreviewMimeType };
+      if (isAnalyzedVideoReady(mode)) {
+        return mode === 'skeleton' ? skeletonPreview : { blob: analyzedPreviewBlob, mimeType: analyzedPreviewMimeType };
       }
 
       const result = await renderAnalyzedVideoBlob({ onProgress, mode });
@@ -3842,8 +3767,9 @@
       const mode = getSelectedVideoExportMode();
       const patient = currentSession?.patientId;
       const date = new Date(analysisStartEpochMs);
-      const ready = mode === 'skeleton' ? Boolean(skeletonPreview) : Boolean(analyzedPreviewBlob);
+      const ready = isAnalyzedVideoReady(mode);
       isSavingAnalyzedVideo = true;
+      syncPhoneQuickActions();
       const progress = ready ? null : showPersistentProgressNotification('解析動画を生成中');
       try {
         const { blob, mimeType } = await ensureAnalyzedPreviewReady({
@@ -3851,13 +3777,13 @@
           onProgress: pct => progress?.setProgress(pct)
         });
         if (!ready && _isIOSShareAvailable) {
-          progress?.finish('生成しました。保存ボタンをもう一度押して共有してください。');
+          progress?.finish('解析動画を生成しました。「共有・保存を開く」をタップしてください。');
           return;
         }
         progress?.dismiss();
         const filename = buildAnalyzedVideoFilename({ patientId: patient, mimeType, date, mode });
         const result = await shareOrDownloadBlob({ blob, filename });
-        showNotification(result === 'shared' ? '共有が完了しました。' : '解析動画のダウンロードを開始しました。', 'success');
+        showNotification(result === 'shared' ? '共有メニューの操作が完了しました。' : '解析動画のダウンロードを開始しました。', 'success');
       } catch (error) {
         progress?.dismiss();
         if (error?.name === 'AbortError') {
@@ -3877,6 +3803,7 @@
       if (!result || isAnalyzing) return;
       const csv = buildAnalysisCsv(result.frames, {
         calibratedSpeed: result.summary.avgSpeed,
+        summary: result.summary,
         videoStartSec: result.url ? result.videoStartSec : null
       });
       downloadBlobFile({
@@ -3904,18 +3831,14 @@
           throw new Error('PDF保存用ライブラリを読み込めませんでした。接続を確認してください。');
         }
         showNotification('PDFを作成中…', 'info');
-        const canvas = await window.html2canvas(workflowEl('report-preview'), {
-          scale: Math.min(2, 15000 / Math.max(1, workflowEl('report-preview').scrollHeight)),
-          useCORS: true,
-          logging: false,
-          backgroundColor: '#ffffff'
-        });
         const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
-        const layout = buildPdfImageLayout({
-          canvasWidth: canvas.width, canvasHeight: canvas.height,
-          pageWidth: pdf.internal.pageSize.getWidth(), pageHeight: pdf.internal.pageSize.getHeight(), margin: 10
+        await addReportPagesToPdf({
+          pdf, documentRef: document,
+          title: workflowEl('report-title').textContent,
+          reportHTML: buildReportHtml(result.summary),
+          renderCharts: (container, charts) => renderReportCharts(result, { container, charts, paper: true }),
+          capture: window.html2canvas
         });
-        applyPdfImageLayout({ pdf, canvas, layout });
         pdf.save(buildPdfReportFilename({ patientId: result.context.patientId, date: new Date(result.context.timestamp) }));
         showNotification('PDF保存完了', 'success');
       } catch (error) {
@@ -3924,9 +3847,8 @@
       } finally { isSavingPdf = false; button.disabled = false; syncWorkflowUi(); }
     }
 
-    function renderReportCharts(result) {
-      while (reportCharts.length) reportCharts.pop().destroy();
-      const container = workflowEl('report-preview');
+    function renderReportCharts(result, { container = workflowEl('report-preview'), charts = reportCharts, paper = false } = {}) {
+      while (charts.length) charts.pop().destroy();
       if (typeof window.Chart !== 'function') {
         for (const canvas of container.querySelectorAll('canvas')) {
           const notice = document.createElement('p');
@@ -3937,27 +3859,28 @@
       }
       const sagittal = result.context.plane === 'sagittal';
       const definitions = {
-        leftKnee: ['左膝の屈曲 (°)', '#2563eb'], rightKnee: ['右膝の屈曲 (°)', '#c2410c'],
-        leftHip: ['左 体幹–大腿 (°)', '#2563eb'], rightHip: ['右 体幹–大腿 (°)', '#c2410c'],
-        cadence: ['ケイデンス (歩/分)', '#047857'], symmetry: ['対称性 (%)', '#6d28d9'],
-        trunk: ['体幹側方傾斜 (°)', '#b45309']
+        leftKnee: ['左膝の屈曲 (°)', '#2563eb', 'yAngle'], rightKnee: ['右膝の屈曲 (°)', '#c2410c', 'yAngle'],
+        leftHip: ['左 体幹–大腿 (°)', '#2563eb', 'yAngle'], rightHip: ['右 体幹–大腿 (°)', '#c2410c', 'yAngle'],
+        cadence: ['ケイデンス (歩/分)', '#047857', 'yCadence'], symmetry: ['対称性 (%)', '#6d28d9', 'ySymmetry'],
+        trunk: ['体幹側方傾斜 (°)', '#b45309', 'yAngle']
       };
       function draw(id, keys) {
         const canvas = container.querySelector('#' + id);
         if (!canvas) return;
         const datasets = keys.map(key => {
-          const [label, borderColor] = definitions[key];
+          const [label, borderColor, yAxisID] = definitions[key];
           const data = [];
           let lastTime;
           for (const frame of result.frames) {
-            const time = frame.elapsedMs / 1000;
+            const startOffset = result.range ? result.videoStartSec - result.range.startSec : 0;
+            const time = frame.elapsedMs / 1000 + startOffset;
             if (lastTime !== undefined && (time - lastTime) * 1000 > result.maxGapMs) {
               data.push({ x: (time + lastTime) / 2, y: null });
             }
             data.push({ x: time, y: Number.isFinite(frame[key]) ? frame[key] : null });
             lastTime = time;
           }
-          return { label, data, borderColor, borderWidth: 1.5, pointRadius: 0, spanGaps: false };
+          return { label, data, borderColor, borderWidth: 1.5, pointRadius: 0, spanGaps: false, yAxisID };
         }).filter(dataset => dataset.data.some(point => point.y !== null));
         if (!datasets.length) {
           const notice = document.createElement('p');
@@ -3965,13 +3888,28 @@
           canvas.replaceWith(notice);
           return;
         }
-        reportCharts.push(new window.Chart(canvas, {
+        if (paper) {
+          const box = canvas.parentElement;
+          const style = window.getComputedStyle(box);
+          canvas.width = Math.max(1, Math.floor(box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)));
+          canvas.height = id === 'report-timeline-chart' && sagittal ? 220 : 170;
+          canvas.style.height = canvas.height + 'px';
+        }
+        const scales = { x: { type: 'linear', title: { display: true, text: '解析区間の開始からの秒数' }, ticks: { maxTicksLimit: 8 } } };
+        for (const { yAxisID, borderColor } of datasets) {
+          if (scales[yAxisID]) continue;
+          const firstAxis = Object.keys(scales).length === 1;
+          scales[yAxisID] = { type: 'linear', position: firstAxis ? 'left' : 'right',
+            ticks: { color: borderColor }, grid: { drawOnChartArea: firstAxis } };
+        }
+        charts.push(new window.Chart(canvas, {
           type: 'line',
           data: { datasets },
           options: {
             animation: false, parsing: false, normalized: true,
-            responsive: true,
-            scales: { x: { type: 'linear', title: { display: true, text: '解析開始からの秒数' }, ticks: { maxTicksLimit: 8 } } }
+            responsive: !paper,
+            ...(paper ? { devicePixelRatio: 1.75 } : {}),
+            scales
           }
         }));
       }
@@ -4166,6 +4104,7 @@
     for (const id of ['video-export-mode', 'quick-video-export-mode']) {
       workflowEl(id).addEventListener('change', event => {
         workflowEl('video-export-mode').value = workflowEl('quick-video-export-mode').value = event.target.value;
+        syncPhoneQuickActions();
       });
     }
 

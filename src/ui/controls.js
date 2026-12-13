@@ -21,6 +21,19 @@ export function formatPatientDisplay(patientId) {
   return `対象者ID: ${patientId}`;
 }
 
+export function getVideoSharePresentation({ ready, busy, available }) {
+  if (busy) {
+    return { label: ready ? '共有メニューを開いています…' : '解析動画を生成中…', instructions: '' };
+  }
+  if (ready && available) {
+    return {
+      label: '共有・保存を開く',
+      instructions: '「共有・保存を開く」をタップし、共有メニューで「“ファイル”に保存」を選んでください。'
+    };
+  }
+  return { label: '解析動画を生成', instructions: '' };
+}
+
 export function applyPlaneModeUI({
   frontalButton,
   sagittalButton,

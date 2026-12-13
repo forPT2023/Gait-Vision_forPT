@@ -7,6 +7,7 @@ import {
   disableRecordButton,
   enableAnalysisExportButtons,
   formatPatientDisplay,
+  getVideoSharePresentation,
   setRecordButtonForActiveAnalysis,
   setRecordButtonForActiveRecording,
   setRecordButtonForCameraMode,
@@ -38,6 +39,19 @@ function createButton() {
     }
   };
 }
+
+test('iOS video action changes to the sharing step only when the selected output is ready', () => {
+  const pending = getVideoSharePresentation({ ready: false, busy: false, available: true });
+  assert.equal(pending.label, '解析動画を生成');
+  assert.equal(pending.instructions, '');
+  assert.equal(getVideoSharePresentation({ ready: false, busy: true, available: true }).label, '解析動画を生成中…');
+
+  const ready = getVideoSharePresentation({ ready: true, busy: false, available: true });
+  assert.equal(ready.label, '共有・保存を開く');
+  assert.ok(ready.instructions.includes(ready.label));
+  assert.ok(ready.instructions.includes('ファイル'));
+  assert.equal(getVideoSharePresentation({ ready: true, busy: false, available: false }).instructions, '');
+});
 
 test('applyPatientValidationUI reflects a valid state', () => {
   const patientSubmitBtn = { disabled: true };

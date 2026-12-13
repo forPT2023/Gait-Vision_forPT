@@ -41,11 +41,12 @@ export function makeSessionContext({ sessionId, patientId, plane, captureMode, t
   });
 }
 
-export function fixFootContact(events, { action, timestamp, minTime, maxTime, windowMs = 180 }) {
+export function fixFootContact(events, { action, timestamp, minTime, maxTime, windowMs = 180, isEligible = () => true }) {
   if (!Number.isFinite(timestamp) || timestamp < minTime || timestamp > maxTime) return null;
   let nearest = -1;
   let distance = Infinity;
   events.forEach((event, index) => {
+    if (!isEligible(event)) return;
     const interval = Math.abs(event.timestamp - timestamp);
     if (interval < distance) {
       distance = interval;
@@ -77,12 +78,28 @@ export function compareConditions(current, previous) {
 export function sessionMetricRows(record) {
   const { summary, plane } = record;
   if (!summary) return [];
-  return SUMMARY_METRICS
+  const rows = SUMMARY_METRICS
     .filter(([, , , , , metricPlane]) => !metricPlane || plane === metricPlane)
+    .filter(([, key]) => summary.measurementSchemaVersion !== 2 || !['leftKnee', 'rightKnee'].includes(key))
     .map(([key, availabilityKey, label, unit, digits]) => ({
       key, label, unit, digits,
       value: summary.metricAvailability?.[availabilityKey] === false || !Number.isFinite(summary[key]) ? null : summary[key]
     }));
+  if (summary.measurementSchemaVersion !== 2) return rows;
+  for (const [side, label] of [['left', '左'], ['right', '右']]) {
+    const direction = side === 'left' ? 'leftToRight' : 'rightToLeft';
+    const mean = summary.temporal?.[direction]?.meanMs;
+    rows.push({
+      key: direction, label: side === 'left' ? '左→右のステップ時間（推定）' : '右→左のステップ時間（推定）',
+      unit: '秒', digits: 3, value: Number.isFinite(mean) ? mean / 1000 : null
+    });
+    if (plane === 'sagittal' && summary.kneePeaks?.cameraNearSide === side) {
+      const rom = summary.kneePeaks[side + 'RomMedian'];
+      rows.push({ key: side + 'KneeRom', label: label + '膝の屈曲に伴う可動範囲（推定）',
+        unit: '°', digits: 1, value: Number.isFinite(rom) ? rom : null });
+    }
+  }
+  return rows;
 }
 
 export function assessSessionComparison(current, previous) {
@@ -97,6 +114,11 @@ export function assessSessionComparison(current, previous) {
   const earlierValues = new Map(sessionMetricRows(previous).map(({ key, value }) => [key, value]));
   const rows = [];
   for (const { key, label, unit, digits, value } of sessionMetricRows(current)) {
+    if (key === 'avgSpeed' && current.summary.measurementSchemaVersion === 2) {
+      const distance = current.summary.speedCalibration?.distanceMeters;
+      const previousDistance = previous.summary.speedCalibration?.distanceMeters;
+      if (!Number.isFinite(distance) || !Number.isFinite(previousDistance) || Math.abs(distance - previousDistance) > .01) continue;
+    }
     const earlier = earlierValues.get(key);
     if (Number.isFinite(value) && Number.isFinite(earlier)) {
       rows.push({ label, unit, digits, previous: earlier, current: value, delta: value - earlier });

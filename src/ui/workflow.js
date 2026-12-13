@@ -1,6 +1,7 @@
 import { assessSessionComparison, readCalibration, readVideoRange, sessionMetricRows } from '../app/workflow.js';
 import { buildAnalysisCsv, buildCsvExportFilename, shareOrDownloadBlob } from '../storage/export.js';
 import { findClosestAnalysisPoint, findInterpolatedAnalysisPoint } from '../video/runtime.js';
+import { cameraSideLabel, formatCalibration, formatCoverage, formatStepDirection, temporalUnavailableText } from '../report/quality.js';
 
 const QUALITY_LABELS = {
   cadence: 'ケイデンス', symmetry: 'ステップ時間の左右対称性', trunk: '体幹側方傾斜',
@@ -86,9 +87,10 @@ export function createCaptureSetup({ document, onChange }) {
 }
 
 function resultQuality(summary, body, overview, document) {
-  const { validFrames, totalProcessedFrames, gaitCounts, qualityMetrics, reportPlane } = summary;
-  overview.textContent = '採用 ' + validFrames + ' / ' + totalProcessedFrames + ' フレーム。左接地 ' +
-    (gaitCounts?.left ?? 0) + ' 回、右接地 ' + (gaitCounts?.right ?? 0) + ' 回。';
+  const { validFrames, totalProcessedFrames, gaitCounts, qualityMetrics, reportPlane, coverage, temporal } = summary;
+  const coverageText = formatCoverage(coverage);
+  overview.textContent = '採用 ' + validFrames + ' / 処理 ' + totalProcessedFrames + ' フレーム。接地候補は左 ' +
+    (gaitCounts?.left ?? 0) + ' 回、右 ' + (gaitCounts?.right ?? 0) + ' 回。' + (coverageText ? ' ' + coverageText + '。' : '');
   body.replaceChildren();
   function add(label, value) {
     const row = body.insertRow();
@@ -98,22 +100,43 @@ function resultQuality(summary, body, overview, document) {
     row.append(heading);
     row.insertCell().textContent = value;
   }
-  add('歩行速度', Number.isFinite(summary.avgSpeed) ? summary.avgSpeed.toFixed(2) + ' m/s（実測距離と入力した時刻から算出）' : '未計測。実測距離と通過時刻が必要です。');
+  const calibration = formatCalibration(summary.speedCalibration);
+  if (Number.isFinite(coverage?.effectiveFps)) {
+    add('処理フレームの頻度', coverage.effectiveFps.toFixed(1) + ' fps');
+  }
+  add('歩行速度', Number.isFinite(summary.avgSpeed)
+    ? summary.avgSpeed.toFixed(2) + ' m/s' + (calibration ? '（' + calibration + '）' : '')
+    : '未計測。実測距離と通過時刻が必要です。');
+  add('ケイデンス（推定）', Number.isFinite(summary.avgCadence)
+    ? summary.avgCadence.toFixed(0) + ' 歩/分（採用間隔 ' + (temporal?.acceptedIntervals ?? 0) + ' 区間）'
+    : '未計測。' + temporalUnavailableText(temporal?.cadenceReason ?? temporal?.reason ?? coverage?.reason));
+  if (temporal) {
+    add('左接地 → 右接地（推定）', formatStepDirection(temporal.leftToRight));
+    add('右接地 → 左接地（推定）', formatStepDirection(temporal.rightToLeft));
+  }
+  if (reportPlane === 'frontal') {
+    add('ステップ時間の対称性（推定）', Number.isFinite(summary.avgSymmetry)
+      ? summary.avgSymmetry.toFixed(1) + ' %'
+      : '未計測。' + temporalUnavailableText(temporal?.symmetryReason ?? temporal?.reason ?? 'insufficient-directions'));
+  }
   const keys = reportPlane === 'sagittal'
-    ? ['cadence', 'leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle']
-    : ['cadence', 'symmetry', 'trunk'];
-  const explanations = {
-    cadence: '歩行イベントの検出が不足しています。',
-    symmetry: '左右それぞれの接地と交互のステップが必要です。'
-  };
+    ? ['leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle'] : ['trunk'];
   for (const key of keys) {
     const quality = qualityMetrics?.[key];
     const count = quality?.availableFrames ?? 0;
-    add(QUALITY_LABELS[key], count
-      ? count + ' / ' + (quality.totalFrames ?? validFrames) + ' フレームで取得'
-      : '未計測。' + (explanations[key] || '撮影方向や、対象関節が隠れていないか確認してください。'));
+    add(QUALITY_LABELS[key] + '（参考）', count
+      ? count + ' / ' + (quality.totalFrames ?? totalProcessedFrames) + ' フレームで取得'
+      : '未計測。撮影方向や、対象関節が隠れていないか確認してください。');
   }
-  if (reportPlane === 'sagittal') add('骨盤前後傾', 'この撮影方法では算出しません。');
+  if (reportPlane === 'sagittal') {
+    const peaks = summary.kneePeaks;
+    const side = cameraSideLabel(peaks?.cameraNearSide);
+    add('膝屈曲角の歩行周期', '採用 左 ' + (peaks?.leftStrideCount ?? 0) +
+      '・右 ' + (peaks?.rightStrideCount ?? 0) + ' 周期。' +
+      (side ? 'カメラに近い ' + side + ' を優先します。' : 'カメラに近い側が未指定のため両側とも参考値です。'));
+    add('骨盤前後傾', 'この撮影方法では算出しません。');
+  }
+
 }
 
 export function createResultReview({ document, drawOverlay, onCorrect, notify }) {
@@ -161,14 +184,16 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     const series = result.frames;
     const duration = (result.range.endSec - result.range.startSec) * 1000;
     const plotX = time => ((result.videoStartSec - result.range.startSec) * 1000 + time) / duration * plot.width;
-    const valid = series.map(frame => frame[metric.value]).filter(Number.isFinite);
+    const metricAvailable = result.summary.metricAvailability?.[metric.value] !== false;
+    const valueAt = frame => metricAvailable ? frame[metric.value] : null;
+    const valid = series.map(valueAt).filter(Number.isFinite);
     let low = Infinity, high = -Infinity;
     for (const value of valid) { low = Math.min(low, value); high = Math.max(high, value); }
     ctx.strokeStyle = '#7dd3fc';
     ctx.beginPath();
     let lastTime = -Infinity;
     for (const point of series) {
-      const value = point[metric.value];
+      const value = valueAt(point);
       if (!Number.isFinite(value)) { lastTime = -Infinity; continue; }
       const x = plotX(point.elapsedMs);
       const y = plot.height - 12 - (high === low ? .5 : (value - low) / (high - low)) * (plot.height - 24);
@@ -177,14 +202,27 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
       lastTime = point.elapsedMs;
     }
     ctx.stroke();
+    const usedContacts = new Set();
+    if (result.summary.metricAvailability.cadence) {
+      for (const interval of result.measurement?.intervals ?? []) {
+        usedContacts.add(`${interval.fromSide}:${interval.fromMs}`);
+        usedContacts.add(`${interval.toSide}:${interval.toMs}`);
+      }
+    }
     for (const event of result.events) {
       const x = plotX(event.timestamp - result.mpStart);
-      ctx.strokeStyle = event.type === 'left_heel_strike' ? '#fbbf24' : '#c084fc';
+      const isLeft = event.type === 'left_heel_strike';
+      const used = usedContacts.has(`${isLeft ? 'left' : 'right'}:${event.timestamp}`);
+      ctx.globalAlpha = used ? 1 : .55;
+      ctx.setLineDash(used ? [] : [2, 2]);
+      ctx.strokeStyle = isLeft ? '#fbbf24' : '#c084fc';
       ctx.beginPath();
-      ctx.moveTo(x, event.type === 'left_heel_strike' ? 0 : plot.height - 14);
-      ctx.lineTo(x, event.type === 'left_heel_strike' ? 14 : plot.height);
+      ctx.moveTo(x, isLeft ? 0 : plot.height - 14);
+      ctx.lineTo(x, isLeft ? 14 : plot.height);
       ctx.stroke();
     }
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
   }
   function draw() {
     if (!result?.url || !dialog.open) return;
@@ -210,7 +248,7 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
       drawOverlay(ctx, overlay.width, overlay.height, interpolated || point, result);
     }
     slider.value = video.currentTime;
-    const value = point?.[metric.value];
+    const value = result.summary.metricAvailability?.[metric.value] === false ? null : point?.[metric.value];
     el('review-position-status').textContent = textTime(video.currentTime) +
       (sampleAvailable && Number.isFinite(value) ? ' ／ ' + value.toFixed(1) : ' ／ この時刻の指標は未計測');
     const plotCtx = plot.getContext('2d');
@@ -275,6 +313,24 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
       catch { el('review-contact-status').textContent = '接地イベントを修正できませんでした。'; }
     });
   }
+  function syncMetricOptions() {
+    const previous = metric.value;
+    const nearSide = result.summary.kneePeaks?.cameraNearSide;
+    const sagittal = result.summary.reportPlane === 'sagittal';
+    const keys = sagittal
+      ? nearSide === 'right' ? ['rightKnee', 'leftKnee', 'rightAnkle', 'leftAnkle', 'cadence']
+        : ['leftKnee', 'rightKnee', 'leftAnkle', 'rightAnkle', 'cadence']
+      : ['cadence', 'symmetry', 'trunk'];
+    const available = keys.filter(key => result.summary.metricAvailability?.[key] !== false);
+    const choices = available.length ? available : keys;
+    metric.replaceChildren(...choices.map(key => {
+      const annotation = key === 'cadence' || key === 'symmetry' ? '（推定）'
+        : nearSide && key.startsWith(nearSide) ? '（カメラ側）' : '（参考）';
+      return new Option(QUALITY_LABELS[key] + annotation, key);
+    }));
+    metric.value = choices.includes(previous) ? previous : choices[0];
+  }
+
   dialog.addEventListener('close', clearSource);
   return {
     close() { if (dialog.open) dialog.close(); clearSource(); },
@@ -283,18 +339,14 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
       result = next;
       resultQuality(next.summary, el('result-quality-table'), el('result-quality-overview'), document);
       el('review-timeline-section').hidden = el('result-video-export').hidden = !next.url;
-      if (next.url) { buildWaveform(); draw(); }
+      if (next.url) { syncMetricOptions(); buildWaveform(); draw(); }
     },
     open(next) {
       clearSource();
       if (!dialog.open) dialog.showModal();
       el('review-contact-status').textContent = '';
       if (next.url) {
-        const keys = next.summary.reportPlane === 'sagittal'
-          ? ['leftKnee', 'rightKnee', 'leftAnkle', 'rightAnkle', 'cadence']
-          : ['cadence', 'symmetry', 'trunk'];
-        metric.replaceChildren(...keys.map(key => new Option(QUALITY_LABELS[key], key)));
-        metric.value = keys.find(key => (next.summary.qualityMetrics?.[key]?.availableFrames ?? 0) > 0) || keys[0];
+        metric.replaceChildren();
         slider.min = next.range.startSec;
         slider.max = next.range.endSec;
         slider.value = next.range.startSec;
@@ -363,6 +415,11 @@ export function createHistoryPanel({ document, storage, getPatientId, getCurrent
       return details;
     }
 
+    if (!item.summary.measurementSchemaVersion) {
+      const notice = document.createElement('p');
+      notice.textContent = '旧版の計測結果です。値の算出方法は保存時のアプリに従います。';
+      details.append(notice);
+    }
     const metrics = document.createElement('dl');
     for (const { label, unit, digits, value } of sessionMetricRows(item)) {
       const name = document.createElement('dt');
@@ -372,7 +429,8 @@ export function createHistoryPanel({ document, storage, getPatientId, getCurrent
       metrics.append(name, result);
     }
     const quality = document.createElement('p');
-    quality.textContent = item.summary.qualitySummary || '';
+    const coverage = formatCoverage(item.summary.coverage);
+    quality.textContent = [item.summary.qualitySummary, coverage].filter(Boolean).join(' ／ ');
     details.append(quality, metrics);
     return details;
   }
@@ -392,7 +450,8 @@ export function createHistoryPanel({ document, storage, getPatientId, getCurrent
         });
         const csv = buildAnalysisCsv(item.data, {
           calibratedSpeed: item.summary.avgSpeed,
-          videoStartSec: item.videoStartSec
+          videoStartSec: item.videoStartSec,
+          summary: item.summary
         });
         const result = await shareOrDownloadBlob({
           blob: new Blob([csv], { type: 'text/csv;charset=utf-8;' }), filename, documentRef: document, revokeDelayMs: 1000
