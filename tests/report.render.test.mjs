@@ -19,6 +19,9 @@ test('buildReportHtml renders common header and quality summary fields', () => {
     captureMode: 'video',
     appVersion: 'test-version',
     qualitySummary: 'capture=video',
+    coverage: { coverageRatio: 0.65, observedMs: 1300, expectedMs: 2000, longestUncoveredMs: 500, effectiveFps: 17.5 },
+    speedCalibration: { distanceMeters: 2.2, startSec: 1.5, endSec: 3.5 },
+    temporal: { acceptedIntervals: 5, leftToRight: { meanMs: 490, count: 3 }, rightToLeft: { meanMs: 510, count: 2 } },
     avgSpeed: 1.1,
     avgCadence: 114,
     avgSymmetry: 95,
@@ -62,6 +65,12 @@ test('buildReportHtml renders common header and quality summary fields', () => {
   assert.ok(html.includes('レポート版'));
   assert.ok(html.includes('test-version'));
   assert.ok(html.includes('歩行速度'));
+  assert.match(html, /時間カバー率 65\.0%/);
+  assert.match(html, /最長の欠測 0\.50 秒/);
+  assert.match(html, /実測距離 2\.20 m、動画の通過時刻 1\.500 ～ 3\.500 秒/);
+  assert.match(html, /左接地 → 右接地<\/th><td>0\.490 秒（3 区間）/);
+  assert.match(html, /右接地 → 左接地<\/th><td>0\.510 秒（2 区間）/);
+  assert.doesNotMatch(html, /歩数: 6歩/);
   // 前額面では関節角度詳細テーブルと関節角度比較グラフを表示しない
   assert.ok(!html.includes('関節角度詳細'), '前額面レポートに関節角度詳細テーブルが含まれてはならない');
   assert.ok(!html.includes('report-knee-chart'), '前額面レポートにkneeチャートが含まれてはならない');

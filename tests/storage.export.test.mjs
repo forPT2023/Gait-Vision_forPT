@@ -519,3 +519,46 @@ test('shareOrDownloadBlob throws when filename is empty', async () => {
     /Filename is required/
   );
 });
+
+test('new CSV appends a versioned session summary without filling unavailable per-frame values', () => {
+  const points = [{ elapsedMs: 200, cadence: 115, symmetry: 99, leftKnee: 0 }];
+  const base = { bom: '', calibratedSpeed: 1.25, videoStartSec: 2 };
+  const summary = {
+    measurementSchemaVersion: 2, avgCadence: null, avgSymmetry: null, avgSpeed: 1.25,
+    metricAvailability: { cadence: false, symmetry: false },
+    gaitCounts: { left: 2, right: 3 },
+    coverage: { expectedMs: 8000, observedMs: 6100, coverageRatio: .7625, longestUncoveredMs: 1000 },
+    temporal: { acceptedIntervals: 2, leftToRight: { count: 1, meanMs: 480 }, rightToLeft: { count: 1, meanMs: 520 } },
+    speedCalibration: { distanceMeters: 5, startSec: 4, endSec: 8 },
+    kneePeaks: { cameraNearSide: 'left', leftStrideCount: 3, leftMinFlexionMedian: 0, leftRomMedian: 48 }
+  };
+  const [header, row] = buildAnalysisCsv(points, { ...base, summary }).trimEnd().split('\n');
+  const columns = header.split(',');
+  const values = row.split(',');
+  assert.equal(columns.length, values.length);
+  assert.equal(columns.slice(0,14).join(','), buildAnalysisCsv(points, base).split('\n')[0]);
+  const record = Object.fromEntries(columns.map((column, index) => [column, values[index]]));
+  assert.equal(record.cadence_spm, '');
+  assert.equal(record.symmetry_pct, '');
+  assert.equal(record.session_cadence_spm, '');
+  assert.equal(record.left_knee_deg, '0.00');
+  assert.equal(record.video_time_s, '2.200');
+  assert.equal(record.measurement_schema_version, '2');
+  assert.equal(record.coverage_percent, '76.3');
+  assert.equal(record.calibrated_distance_m, '5.000');
+  assert.equal(record.calibrated_start_video_s, '4.000');
+  assert.equal(record.left_heel_strike_candidates, '2');
+  assert.equal(record.left_to_right_step_count, '1');
+  assert.equal(record.left_knee_cycle_min_median_deg, '0.00');
+  assert.equal(record.right_knee_cycle_rom_median_deg, '');
+  assert.equal(record.camera_near_side, 'left');
+});
+
+test('CSV generated from a historical summary retains its original column format', () => {
+  const points = [{ elapsedMs: 200, cadence: 115, symmetry: 99 }];
+  const context = { calibratedSpeed: .9, videoStartSec: 0 };
+  assert.equal(
+    buildAnalysisCsv(points, { ...context, summary: { avgCadence: 115, avgSymmetry: 99 } }),
+    buildAnalysisCsv(points, context)
+  );
+});

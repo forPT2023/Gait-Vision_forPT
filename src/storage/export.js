@@ -49,17 +49,66 @@ export function buildPdfReportFilename({ patientId, date = new Date() }) {
   return `gait_report_${sanitizeFilenameSegment(patientId)}_${formatCompactDate({ date })}.pdf`;
 }
 
-export function buildAnalysisCsv(analysisData, { bom = '\uFEFF', calibratedSpeed, videoStartSec } = {}) {
-  const includeContext = calibratedSpeed !== undefined || videoStartSec !== undefined;
-  const header = includeContext
-    ? ANALYSIS_CSV_HEADER + ',video_time_s,calibrated_segment_speed_m_s'
-    : ANALYSIS_CSV_HEADER;
+const MEASUREMENT_METADATA_HEADER = [
+  'measurement_schema_version',
+  'coverage_expected_ms', 'coverage_observed_ms', 'coverage_percent', 'coverage_longest_gap_ms',
+  'processed_frames', 'usable_frames', 'effective_fps',
+  'session_cadence_spm', 'session_step_time_symmetry_pct', 'accepted_step_interval_count',
+  'left_heel_strike_candidates', 'right_heel_strike_candidates',
+  'left_to_right_step_count', 'left_to_right_mean_ms', 'right_to_left_step_count', 'right_to_left_mean_ms',
+  'calibrated_distance_m', 'calibrated_start_video_s', 'calibrated_end_video_s',
+  'camera_near_side',
+  'left_knee_valid_cycle_count', 'right_knee_valid_cycle_count',
+  'left_knee_cycle_max_median_deg', 'left_knee_cycle_min_median_deg', 'left_knee_cycle_rom_median_deg',
+  'right_knee_cycle_max_median_deg', 'right_knee_cycle_min_median_deg', 'right_knee_cycle_rom_median_deg',
+  'knee_paired_cycle_count', 'knee_same_phase_difference_deg'
+];
+
+function formatMeasurementMetadata(summary) {
+  const { coverage, temporal, speedCalibration, kneePeaks, gaitCounts } = summary;
+  const side = kneePeaks?.cameraNearSide;
+  return [
+    summary.measurementSchemaVersion,
+    formatFixed(coverage?.expectedMs, 0), formatFixed(coverage?.observedMs, 0),
+    formatFixed((coverage?.coverageRatio ?? NaN) * 100, 1), formatFixed(coverage?.longestUncoveredMs, 0),
+    formatFixed(coverage?.processedFrames, 0), formatFixed(coverage?.usableFrames, 0), formatFixed(coverage?.effectiveFps, 2),
+    formatFixed(summary.avgCadence, 1), formatFixed(summary.avgSymmetry, 1), formatFixed(temporal?.acceptedIntervals, 0),
+    formatFixed(gaitCounts?.left, 0), formatFixed(gaitCounts?.right, 0),
+    formatFixed(temporal?.leftToRight?.count, 0), formatFixed(temporal?.leftToRight?.meanMs, 1),
+    formatFixed(temporal?.rightToLeft?.count, 0), formatFixed(temporal?.rightToLeft?.meanMs, 1),
+    formatFixed(speedCalibration?.distanceMeters, 3), formatFixed(speedCalibration?.startSec, 3),
+    formatFixed(speedCalibration?.endSec, 3),
+    side === 'left' || side === 'right' ? side : '',
+    formatFixed(kneePeaks?.leftStrideCount, 0), formatFixed(kneePeaks?.rightStrideCount, 0),
+    formatFixed(kneePeaks?.leftMaxFlexionMedian, 2), formatFixed(kneePeaks?.leftMinFlexionMedian, 2),
+    formatFixed(kneePeaks?.leftRomMedian, 2),
+    formatFixed(kneePeaks?.rightMaxFlexionMedian, 2), formatFixed(kneePeaks?.rightMinFlexionMedian, 2),
+    formatFixed(kneePeaks?.rightRomMedian, 2),
+    formatFixed(kneePeaks?.pairedCycleCount, 0), formatFixed(kneePeaks?.samePhaseDifferenceDeg, 2)
+  ].join(',');
+}
+
+export function buildAnalysisCsv(analysisData, { bom = '\uFEFF', calibratedSpeed, videoStartSec, summary } = {}) {
+  const includeMetadata = Number.isInteger(summary?.measurementSchemaVersion);
+  const includeContext = includeMetadata || calibratedSpeed !== undefined || videoStartSec !== undefined;
+  const metadata = includeMetadata ? ',' + formatMeasurementMetadata(summary) : '';
+  const header = [
+    ANALYSIS_CSV_HEADER,
+    ...(includeContext ? ['video_time_s', 'calibrated_segment_speed_m_s'] : []),
+    ...(includeMetadata ? MEASUREMENT_METADATA_HEADER : [])
+  ].join(',');
   const rows = Array.isArray(analysisData) ? analysisData.map(point => {
-    const row = formatAnalysisCsvRow(point ?? {});
+    const fields = includeMetadata ? {
+      ...point,
+      cadence: summary.metricAvailability?.cadence ? point?.cadence : null,
+      symmetry: summary.metricAvailability?.symmetry ? point?.symmetry : null
+    } : point ?? {};
+    const row = formatAnalysisCsvRow(fields);
     if (!includeContext) return row;
     const sourceTime = Number.isFinite(videoStartSec) && Number.isFinite(point?.elapsedMs)
       ? videoStartSec + point.elapsedMs / 1000 : null;
-    return row + ',' + formatFixed(sourceTime, 3) + ',' + formatFixed(calibratedSpeed, 3);
+    const speed = includeMetadata ? summary.avgSpeed : calibratedSpeed;
+    return row + ',' + formatFixed(sourceTime, 3) + ',' + formatFixed(speed, 3) + metadata;
   }) : [];
   return `${bom}${header}\n${rows.join('\n')}${rows.length ? '\n' : ''}`;
 }

@@ -39,7 +39,7 @@ export function getPhoneFlowState({
       //   直接 canvasElement のサイズを設定する。
       captureSurfaceVisible: false,
       stageLabel: '解析中',
-      metaLabel: `点:${Math.max(0, analysisPoints)} 歩:${Math.max(0, stepCount)}`,
+      metaLabel: `採用フレーム ${Math.max(0, analysisPoints)} ／ 接地候補 ${Math.max(0, stepCount)}`,
       showMeta: true,
       quickActionsVisible: false,
       chartsVisible: false,
@@ -56,7 +56,7 @@ export function getPhoneFlowState({
       captureSurfaceVisible: false,
       stageLabel: '結果',
       metaLabel: hasAnalysisData
-        ? `点:${Math.max(0, analysisPoints)} 歩:${Math.max(0, stepCount)}`
+        ? `採用フレーム ${Math.max(0, analysisPoints)} ／ 接地候補 ${Math.max(0, stepCount)}`
         : '',
       showMeta: hasAnalysisData,
       quickActionsVisible: hasAnalysisData,
@@ -78,7 +78,7 @@ export function getPhoneFlowState({
     captureSurfaceVisible: !hasVideoFile,
     stageLabel: '取得',
     metaLabel: hasAnalysisData
-      ? `前回 点:${Math.max(0, analysisPoints)} 歩:${Math.max(0, stepCount)}`
+      ? `前回 採用フレーム ${Math.max(0, analysisPoints)} ／ 接地候補 ${Math.max(0, stepCount)}`
       : '',
     showMeta: hasAnalysisData,
     quickActionsVisible: false,

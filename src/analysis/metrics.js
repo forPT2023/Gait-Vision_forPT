@@ -192,6 +192,63 @@ export function detectGaitEvent({
   };
 }
 
+export function createGaitContactTracker({ maxGapMs }) {
+  let state = {};
+  let previousTimestamp = null;
+  let previousLandmarks = null;
+  let previousUsesWorld = null;
+
+  function reset() {
+    state = {};
+    previousTimestamp = null;
+    previousLandmarks = null;
+    previousUsesWorld = null;
+  }
+
+  function update({ landmarks, worldLandmarks, timestamp }) {
+    const usesWorld = worldLandmarks?.length >= 33;
+    const heels = [LM.LEFT_HEEL, LM.RIGHT_HEEL];
+    const contactUsable = Number.isFinite(timestamp) && heels.every(index => visible(landmarks?.[index])) &&
+      (usesWorld
+        ? heels.every(index => visible(worldLandmarks[index]))
+        : HIP_POINTS.every(index => visible(landmarks?.[index])));
+    if (!contactUsable) {
+      reset();
+      return { contactUsable, event: null };
+    }
+
+    if (previousTimestamp !== null &&
+        (timestamp - previousTimestamp > maxGapMs || timestamp <= previousTimestamp || usesWorld !== previousUsesWorld)) {
+      reset();
+    }
+    const detection = detectGaitEvent({
+      ...state, landmarks, worldLandmarks, timestamp, prevLandmarks: previousLandmarks,
+      deltaT: previousTimestamp === null ? 0 : timestamp - previousTimestamp
+    });
+    state = {
+      lastHeelStrikeTime: detection.nextLastHeelStrikeTime,
+      lastLeftHeelStrikeTime: detection.nextLastLeftHeelStrikeTime,
+      lastRightHeelStrikeTime: detection.nextLastRightHeelStrikeTime,
+      leftHeelState: detection.nextLeftHeelState,
+      rightHeelState: detection.nextRightHeelState,
+      emaLeftHeelY: detection.nextEmaLeftHeelY,
+      emaRightHeelY: detection.nextEmaRightHeelY,
+      leftSwingPeak: detection.nextLeftSwingPeak,
+      rightSwingPeak: detection.nextRightSwingPeak,
+      leftEventCount: detection.nextLeftEventCount,
+      rightEventCount: detection.nextRightEventCount,
+      leftHadDownPhase: detection.nextLeftHadDownPhase,
+      rightHadDownPhase: detection.nextRightHadDownPhase
+    };
+    previousTimestamp = timestamp;
+    previousLandmarks = landmarks;
+    previousUsesWorld = usesWorld;
+    return { contactUsable, event: detection.event };
+  }
+
+  return { reset, update };
+}
+
 export function ema(prev, cur, alpha = 0.2) {
   return alpha * cur + (1 - alpha) * prev;
 }

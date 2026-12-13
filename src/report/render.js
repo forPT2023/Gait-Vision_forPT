@@ -1,5 +1,4 @@
-import { renderNotComputedBadge, renderStatusBadge } from './metricCard.js';
-import { evaluateDifferenceStatus } from './summary.js';
+import { formatCalibration, formatCoverage, formatStepDirection, temporalUnavailableText } from './quality.js';
 import { renderFrontalPrimaryMetrics } from './templates/frontal.js';
 import { renderSagittalPrimaryMetrics } from './templates/sagittal.js';
 
@@ -20,34 +19,21 @@ function renderPrimaryMetrics(summary) {
 }
 
 function renderDetailRows(summary) {
-  const kneeBadge = summary.metricAvailability.leftKnee && summary.metricAvailability.rightKnee
-    ? renderStatusBadge(evaluateDifferenceStatus(summary.kneeDiff, summary.thresholds.kneeDiff?.threshold ?? 10))
-    : renderNotComputedBadge();
-  const hipBadge = summary.metricAvailability.leftHip && summary.metricAvailability.rightHip
-    ? renderStatusBadge(evaluateDifferenceStatus(summary.hipDiff, summary.thresholds.hipDiff?.threshold ?? 10))
-    : renderNotComputedBadge();
-  const ankleBadge = summary.metricAvailability.leftAnkle && summary.metricAvailability.rightAnkle
-    ? renderStatusBadge(evaluateDifferenceStatus(summary.ankleDiff, summary.thresholds.ankleDiff?.threshold ?? 5))
-    : renderNotComputedBadge();
-
   return `
     <tr>
       <td>膝関節</td>
       <td>${renderMetricValueCell(summary.avgLeftKnee, summary.metricAvailability.leftKnee)}</td>
       <td>${renderMetricValueCell(summary.avgRightKnee, summary.metricAvailability.rightKnee)}</td>
-      <td>${kneeBadge}</td>
     </tr>
     <tr>
       <td>体幹–大腿</td>
       <td>${renderMetricValueCell(summary.avgLeftHip, summary.metricAvailability.leftHip)}</td>
       <td>${renderMetricValueCell(summary.avgRightHip, summary.metricAvailability.rightHip)}</td>
-      <td>${hipBadge}</td>
     </tr>
     <tr>
       <td>足首</td>
       <td>${renderMetricValueCell(summary.avgLeftAnkle, summary.metricAvailability.leftAnkle)}</td>
       <td>${renderMetricValueCell(summary.avgRightAnkle, summary.metricAvailability.rightAnkle)}</td>
-      <td>${ankleBadge}</td>
     </tr>
   `;
 }
@@ -128,7 +114,29 @@ export function applyPdfImageLayout({ pdf, canvas, layout, format = 'PNG', creat
   });
 }
 
+function renderTemporal(summary) {
+  const { temporal } = summary;
+  if (!temporal) return '';
+  const cadenceReason = temporal.cadenceReason ?? temporal.reason;
+  const symmetryReason = temporal.symmetryReason ?? temporal.reason ?? 'insufficient-directions';
+  return `
+    <h2>接地間隔の集計（推定）</h2>
+    <p>採用した交互のステップ間隔: ${Number.isInteger(temporal.acceptedIntervals) ? temporal.acceptedIntervals : 0} 区間${summary.metricAvailability.cadence ? '' : '。ケイデンス未計測。' + temporalUnavailableText(cadenceReason)}</p>
+    <table class="report-table">
+      <thead><tr><th scope="col">接地の順序</th><th scope="col">平均時間と採用数</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">左接地 → 右接地</th><td>${formatStepDirection(temporal.leftToRight)}</td></tr>
+        <tr><th scope="row">右接地 → 左接地</th><td>${formatStepDirection(temporal.rightToLeft)}</td></tr>
+      </tbody>
+    </table>
+    ${summary.reportPlane === 'frontal' && !summary.metricAvailability.symmetry && symmetryReason !== cadenceReason
+      ? '<p>対称性は未計測です。' + temporalUnavailableText(symmetryReason) + '</p>' : ''}
+  `;
+}
+
 export function buildReportHtml(summary) {
+  const coverageText = formatCoverage(summary.coverage);
+  const calibrationText = formatCalibration(summary.speedCalibration);
   return `
     <div class="report-compact">
       <div class="report-info-grid">
@@ -160,9 +168,13 @@ export function buildReportHtml(summary) {
 
       <div class="report-comments" style="margin-top: 0.75rem; background: #eff6ff; border-left-color: #2563eb; color: #1e3a8a;">
         📋 解析品質: ${escapeHtml(summary.qualitySummary)}
+        ${coverageText ? '<p>' + coverageText + '</p>' : ''}
+        ${Number.isFinite(summary.coverage?.effectiveFps) ? '<p>実際に処理したフレームの頻度 ' + summary.coverage.effectiveFps.toFixed(1) + ' fps</p>' : ''}
       </div>
 
       ${renderPrimaryMetrics(summary)}
+      ${calibrationText ? '<p>歩行速度の算出条件: ' + calibrationText + '</p>' : ''}
+      ${renderTemporal(summary)}
 
       ${summary.reportPlane === 'sagittal' ? `
       <h2>📊 関節角度グラフ</h2>
@@ -182,10 +194,9 @@ export function buildReportHtml(summary) {
       </div>
 
       ${summary.reportPlane === 'sagittal' ? `
-      <h2>🦺 関節角度詳細（全フレーム平均）</h2>
+      <h2>🦺 関節角度詳細（取得できたフレームの平均・参考）</h2>
       <p style="font-size:0.72rem;color:#64748b;margin:0 0 0.5rem 0;">
-        左右差は、両側を同じフレームで計測できた値から求めています。<br>
-        膝は伸展を 0° とした屈曲角です。「体幹–大腿」は肩・股関節・膝の位置から求めた参考角度です。
+        膝は伸展を 0° とした屈曲角です。左右の値はそれぞれの取得フレームの平均です。「体幹–大腿」は肩・股関節・膝の位置から求めた参考角度です。
       </p>
       <table class="report-table">
         <thead>
@@ -193,7 +204,6 @@ export function buildReportHtml(summary) {
             <th>関節</th>
             <th>左 (°)</th>
             <th>右 (°)</th>
-            <th>左右差</th>
           </tr>
         </thead>
         <tbody>
@@ -207,9 +217,9 @@ export function buildReportHtml(summary) {
         ${summary.comments.map((comment) => `• ${escapeHtml(comment)}`).join('<br>')}
       </div>
 
-      <p style="text-align: center; font-size: 0.75rem; color: #475569; margin-top: 1rem;">
-        データ数: ${summary.dataPoints}点 | 有効フレーム: ${summary.validFrames}/${summary.totalProcessedFrames} | 歩数: ${summary.stepCount}歩 | 時間: ${(summary.durationMs / 1000).toFixed(1)}秒
-      </p>
+      ${coverageText ? '' : `<p style="text-align: center; font-size: 0.75rem; color: #475569; margin-top: 1rem;">
+        データ数: ${summary.dataPoints}点 | 採用/処理フレーム: ${summary.validFrames}/${summary.totalProcessedFrames} | 解析時間: ${(summary.durationMs / 1000).toFixed(1)}秒
+      </p>`}
     </div>
   `;
 }
