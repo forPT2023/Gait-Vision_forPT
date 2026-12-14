@@ -9,14 +9,14 @@ export function renderFrontalPrimaryMetrics(summary) {
     ['trunk', '体幹側方傾斜（参考）', summary.avgTrunk, 1, '°']
   ];
   return `
-    <h2>📊 主要指標</h2>
+    <h2>歩行指標</h2>
     <div class="report-metrics">
       ${items.map(([key, label, number, digits, unit]) => renderMetricCard({
         label, available: summary.metricAvailability[key] && Number.isFinite(number),
         value: Number.isFinite(number) ? number.toFixed(digits) + unit : ''
       })).join('')}
     </div>
-    <p>ステップ時間の対称性は左→右・右→左の平均時間のうち、短い方を長い方で割った割合です。連続した歩行内で各方向2区間以上を確認し、同じ件数ずつ使います。</p>
-    <p>体幹側方傾斜は、映像上で左右の肩の中点と左右の股関節の中点を結ぶ線の傾きの大きさです。カメラの傾きの影響を受けます。</p>
+    ${summary.metricAvailability.symmetry ? '<p>対称性は、左右方向の平均ステップ時間の短い方を長い方で割った割合です。</p>' : ''}
+    ${summary.metricAvailability.trunk ? '<p>体幹側方傾斜は映像上の傾きで、カメラの傾きにも影響されます。</p>' : ''}
   `;
 }

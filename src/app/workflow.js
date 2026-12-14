@@ -116,11 +116,16 @@ export function sessionMetricRows(record) {
   return rows;
 }
 
+// v3.10.84 changed the presentation of v3.10.83 measurements.
+const comparisonVersions = new Map([['Gait VISION forPT v3.10.84', 'Gait VISION forPT v3.10.83']]);
+
 export function assessSessionComparison(current, previous) {
   if (current.patientId !== previous.patientId) return { reason: 'different-patient', rows: [] };
   if (current.plane !== previous.plane) return { reason: 'different-plane', rows: [] };
   if (!current.summary || !previous.summary) return { reason: 'unavailable-summary', rows: [] };
-  if (current.appVersion !== previous.appVersion ||
+  const currentVersion = comparisonVersions.get(current.appVersion) ?? current.appVersion;
+  const previousVersion = comparisonVersions.get(previous.appVersion) ?? previous.appVersion;
+  if (currentVersion !== previousVersion ||
       (current.summary.measurementSchemaVersion ?? null) !== (previous.summary.measurementSchemaVersion ?? null)) {
     return { reason: 'different-version', rows: [] };
   }

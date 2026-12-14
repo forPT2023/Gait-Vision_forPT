@@ -114,6 +114,8 @@ export function openReportModal({ documentRef = document }) {
   if (!modal) return;
   modal.classList.add('show');
   if (activeDialogs.has(modal)) return;
+  const content = documentRef.getElementById('report-modal-content');
+  if (content) content.scrollTop = 0;
 
   const returnFocus = documentRef.activeElement;
   const background = documentRef.getElementById('main-app');
