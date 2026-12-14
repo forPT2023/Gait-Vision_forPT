@@ -90,10 +90,10 @@ test('five-and-a-half-second outlier does not pair two otherwise equal walking b
 
 test('slow but observed continuous gait is retained, even above the former absolute interval cap', () => {
   const quality = deriveGaitQuality({
-    samples: sampled(0, 24700), events: [L(100), R(8300), L(16500), R(24700)],
-    startMs: 0, endMs: 24700
+    samples: sampled(0, 32900), events: [L(100), R(8300), L(16500), R(24700), L(32900)],
+    startMs: 0, endMs: 32900
   });
-  assert.equal(quality.temporal.acceptedIntervals, 3);
+  assert.equal(quality.temporal.acceptedIntervals, 4);
   assert.equal(quality.temporal.cadenceSpm, 60000 / 8200);
   assert.equal(quality.temporal.symmetryPct, 100);
 });
@@ -108,6 +108,8 @@ test('weighted cadence uses total accepted seconds; stable directional asymmetry
   assert.equal(quality.temporal.symmetryPct, 100 * 300 / 2300);
   assert.deepEqual(quality.temporal.leftToRight, { count: 3, meanMs: 300 });
   assert.deepEqual(quality.temporal.rightToLeft, { count: 2, meanMs: 2300 });
+  assert.deepEqual(quality.temporal.symmetryLeftToRight, { count: 2, meanMs: 300 });
+  assert.deepEqual(quality.temporal.symmetryRightToLeft, { count: 2, meanMs: 2300 });
 });
 
 test('same-side repeats and opposite-side ties break chain; exact same-side copies are harmless', () => {
@@ -132,12 +134,14 @@ test('opposite directions from separate bouts do not provide symmetry evidence',
   assert.equal(quality.temporal.symmetryReason, 'insufficient-directions');
 });
 
-test('one isolated valid step is not enough for report or frame cadence', () => {
+test('directional means can be inspected when a timing estimate is unavailable', () => {
   const quality = deriveGaitQuality({
     samples: sampled(0, 1100), events: [L(100), R(600)], startMs: 0, endMs: 1100
   });
   assert.equal(quality.temporal.acceptedIntervals, 1);
   assert.equal(quality.temporal.reason, 'insufficient-intervals');
+  assert.deepEqual(quality.temporal.leftToRight, { count: 1, meanMs: 500 });
+  assert.deepEqual(quality.temporal.rightToLeft, { count: 0, meanMs: null });
   assert.deepEqual(applyTemporalMetrics([{ mpTimestamp: 400 }], quality),
     [{ mpTimestamp: 400, cadence: null, symmetry: null }]);
 });
@@ -153,10 +157,40 @@ test('manual and automatic contacts use the same temporal derivation and frame g
   const frames = [75, 100, 300, 600, 1000, 1300, 1550].map(mpTimestamp => ({ ...frame, mpTimestamp }));
   const updated = applyTemporalMetrics(frames, quality);
   assert.deepEqual(updated.map(({ cadence }) => cadence), [null, 120, 120, 60000 / 700, 60000 / 700, 60000 / 700, null]);
-  assert.deepEqual(updated.map(({ symmetry }) => symmetry), [null, null, null, 100 * 500 / 700, 100 * 500 / 700, 100 * 500 / 700, null]);
+  assert.equal(quality.temporal.symmetryReason, 'insufficient-directions');
+  assert.ok(updated.every(({ symmetry }) => symmetry === null));
   assert.equal(updated[0].angles, frame.angles);
   assert.equal(updated[0].landmarks, frame.landmarks);
   assert.equal(frames[0].cadence, 66);
+});
+
+test('two short bouts may supply direction means without a sufficiently long continuous sequence', () => {
+  const quality = deriveGaitQuality({
+    samples: sampled(0, 3400).map(sample => ({ ...sample, contactUsable: sample.timestamp !== 1500 })),
+    events: [L(0), R(500), L(1000), R(2000), L(2550), R(3000)], startMs: 0, endMs: 3400
+  });
+  assert.deepEqual(quality.temporal.leftToRight, { count: 2, meanMs: 475 });
+  assert.deepEqual(quality.temporal.rightToLeft, { count: 2, meanMs: 525 });
+  assert.equal(quality.temporal.cadenceSpm, 120);
+  assert.equal(quality.temporal.symmetryPct, null);
+  assert.equal(quality.temporal.symmetryReason, 'insufficient-continuous-directions');
+});
+
+test('frontal symmetry only uses balanced intervals in qualifying bouts, including in the frame series', () => {
+  const quality = deriveGaitQuality({
+    samples: sampled(0, 5300).map(sample => ({ ...sample, contactUsable: sample.timestamp !== 3000 })),
+    events: [L(0), R(500), L(1100), R(1600), L(2200), R(2900), L(3300), R(4150), L(4750)],
+    startMs: 0, endMs: 5300
+  });
+  assert.deepEqual(quality.temporal.leftToRight, { count: 4, meanMs: 637.5 });
+  assert.deepEqual(quality.temporal.rightToLeft, { count: 3, meanMs: 600 });
+  assert.deepEqual(quality.temporal.symmetryLeftToRight, { count: 2, meanMs: 500 });
+  assert.deepEqual(quality.temporal.symmetryRightToLeft, { count: 2, meanMs: 600 });
+  assert.equal(quality.temporal.symmetryPct, 100 * 500 / 600);
+  const frames = [600, 1900, 2500, 4450].map(mpTimestamp => ({ mpTimestamp }));
+  assert.deepEqual(applyTemporalMetrics(frames, quality).map(({ symmetry }) => symmetry),
+    [100 * 500 / 600, 100 * 500 / 600, null, null]);
+  assert.ok(applyTemporalMetrics(frames, quality, { plane: 'sagittal' }).every(({ symmetry }) => symmetry === null));
 });
 
 test('a manually entered contact outside an observed segment cannot connect real events', () => {

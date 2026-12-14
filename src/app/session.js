@@ -40,7 +40,10 @@ export function buildSessionRecord({
     missingLandmarkRatio,
     eventDetectionAvailable,
     // Pose landmarks and video are needed only for the active review/export session.
-    data: analysisData.map(({ landmarks, worldLandmarks, ...metrics }) => metrics),
+    data: analysisData.map(({ landmarks, worldLandmarks, ...metrics }) => {
+      if (metrics.angles) metrics.angles = { ...metrics.angles };
+      return metrics;
+    }),
     gaitEvents: gaitEvents.map((event) => ({ ...event })),
     conditions: { ...conditions },
     summary: summary ? structuredClone(summary) : null,

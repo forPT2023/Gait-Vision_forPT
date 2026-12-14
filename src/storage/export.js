@@ -88,14 +88,54 @@ function formatMeasurementMetadata(summary) {
   ].join(',');
 }
 
+const V3_MEASUREMENT_METADATA_HEADER = [
+  'angle_coordinate_space', 'cadence_unavailable_reason', 'step_time_symmetry_unavailable_reason',
+  'symmetry_left_to_right_step_count', 'symmetry_left_to_right_mean_ms',
+  'symmetry_right_to_left_step_count', 'symmetry_right_to_left_mean_ms'
+];
+
+const V3_FRAME_ANGLES = [
+  ['trunk_side_lean', 'trunk'],
+  ['pelvic_obliquity', 'pelvis'],
+  ['left_knee_flexion', 'leftKnee'],
+  ['right_knee_flexion', 'rightKnee'],
+  ['left_trunk_thigh', 'leftHip'],
+  ['right_trunk_thigh', 'rightHip'],
+  ['left_shank_foot', 'leftAnkle'],
+  ['right_shank_foot', 'rightAnkle']
+];
+
+function formatV3MeasurementMetadata({ reportPlane, temporal }) {
+  const isFrontal = reportPlane === 'frontal';
+  const safeReason = reason => typeof reason === 'string' && /^[a-z]+(?:-[a-z]+)*$/.test(reason) ? reason : '';
+  return [
+    'image-pixels-2d',
+    safeReason(temporal?.cadenceReason),
+    isFrontal ? safeReason(temporal?.symmetryReason) : '',
+    isFrontal ? formatFixed(temporal?.symmetryLeftToRight?.count, 0) : '',
+    isFrontal ? formatFixed(temporal?.symmetryLeftToRight?.meanMs, 1) : '',
+    isFrontal ? formatFixed(temporal?.symmetryRightToLeft?.count, 0) : '',
+    isFrontal ? formatFixed(temporal?.symmetryRightToLeft?.meanMs, 1) : ''
+  ].join(',');
+}
+
+function formatV3FrameAngles(point) {
+  const raw = { ...point?.angles, trunk: point?.rawTrunk, pelvis: point?.rawPelvis };
+  return V3_FRAME_ANGLES.flatMap(([, key]) => [formatFixed(raw[key], 2), formatFixed(point?.[key], 2)]).join(',');
+}
+
 export function buildAnalysisCsv(analysisData, { bom = '\uFEFF', calibratedSpeed, videoStartSec, summary } = {}) {
   const includeMetadata = Number.isInteger(summary?.measurementSchemaVersion);
+  const includeV3 = includeMetadata && summary.measurementSchemaVersion >= 3;
   const includeContext = includeMetadata || calibratedSpeed !== undefined || videoStartSec !== undefined;
   const metadata = includeMetadata ? ',' + formatMeasurementMetadata(summary) : '';
+  const v3Metadata = includeV3 ? ',' + formatV3MeasurementMetadata(summary) : '';
   const header = [
     ANALYSIS_CSV_HEADER,
     ...(includeContext ? ['video_time_s', 'calibrated_segment_speed_m_s'] : []),
-    ...(includeMetadata ? MEASUREMENT_METADATA_HEADER : [])
+    ...(includeMetadata ? MEASUREMENT_METADATA_HEADER : []),
+    ...(includeV3 ? V3_MEASUREMENT_METADATA_HEADER : []),
+    ...(includeV3 ? V3_FRAME_ANGLES.flatMap(([name]) => [`raw_${name}_deg`, `smoothed_${name}_deg`]) : [])
   ].join(',');
   const rows = Array.isArray(analysisData) ? analysisData.map(point => {
     const fields = includeMetadata ? {
@@ -108,7 +148,8 @@ export function buildAnalysisCsv(analysisData, { bom = '\uFEFF', calibratedSpeed
     const sourceTime = Number.isFinite(videoStartSec) && Number.isFinite(point?.elapsedMs)
       ? videoStartSec + point.elapsedMs / 1000 : null;
     const speed = includeMetadata ? summary.avgSpeed : calibratedSpeed;
-    return row + ',' + formatFixed(sourceTime, 3) + ',' + formatFixed(speed, 3) + metadata;
+    const angles = includeV3 ? ',' + formatV3FrameAngles(point) : '';
+    return row + ',' + formatFixed(sourceTime, 3) + ',' + formatFixed(speed, 3) + metadata + v3Metadata + angles;
   }) : [];
   return `${bom}${header}\n${rows.join('\n')}${rows.length ? '\n' : ''}`;
 }

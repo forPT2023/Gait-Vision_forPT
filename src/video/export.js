@@ -9,6 +9,10 @@ export function normalizeVideoRange(range = {}, duration) {
 export function createSourceFrameRateSampler() {
   let previous;
   const rates = [];
+  const medianRate = () => {
+    const sorted = [...rates].sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)];
+  };
   return {
     add(metadata) {
       if (!Number.isFinite(metadata?.mediaTime) || !Number.isFinite(metadata.presentedFrames)) return;
@@ -24,9 +28,10 @@ export function createSourceFrameRateSampler() {
       previous = metadata;
     },
     getRate() {
-      const sorted = [...rates].sort((a, b) => a - b);
-      const nominal = sorted[Math.floor(sorted.length / 2)] ?? 30;
-      return Math.min(30, Math.round(nominal));
+      return Math.min(30, Math.round(medianRate() ?? 30));
+    },
+    getObservedRate() {
+      return rates.length >= 8 ? medianRate() : null;
     }
   };
 }

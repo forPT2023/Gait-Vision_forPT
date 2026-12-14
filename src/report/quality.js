@@ -24,11 +24,21 @@ export function formatStepDirection(direction) {
   return Number.isFinite(direction.meanMs) ? (direction.meanMs / 1000).toFixed(3) + ' 秒（' + count + '）' : count + '（平均なし）';
 }
 
+export function formatSymmetryBasis(temporal) {
+  const leftToRight = temporal?.symmetryLeftToRight;
+  const rightToLeft = temporal?.symmetryRightToLeft;
+  return leftToRight?.count > 0 && rightToLeft?.count > 0
+    ? '対称性に使った間隔は左→右 ' + formatStepDirection(leftToRight) +
+      '、右→左 ' + formatStepDirection(rightToLeft) + ' です。'
+    : '';
+}
+
 export function temporalUnavailableText(reason) {
   if (reason === 'unknown-duration') return '解析区間の長さを取得できませんでした。';
   if (reason === 'no-frames') return '解析に使えたフレームがありません。';
   if (reason === 'insufficient-coverage') return '計測に使えた時間が不足しています。';
   if (reason === 'inconsistent-contacts') return '接地候補の間隔や左右が安定していません。映像で接地を確認してください。';
-  if (reason === 'insufficient-directions') return '左右両方向のステップ間隔が不足しています。';
+  if (reason === 'insufficient-directions') return '左→右・右→左のステップ間隔が各2区間必要です。';
+  if (reason === 'insufficient-continuous-directions') return '連続した歩行の中で、左→右・右→左の間隔が各2区間必要です。';
   return '有効な接地間隔が不足しています。';
 }

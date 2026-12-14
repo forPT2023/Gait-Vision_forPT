@@ -78,20 +78,22 @@ export function compareConditions(current, previous) {
 export function sessionMetricRows(record) {
   const { summary, plane } = record;
   if (!summary) return [];
+  const hasCycleMetrics = summary.measurementSchemaVersion >= 2;
   const rows = SUMMARY_METRICS
     .filter(([, , , , , metricPlane]) => !metricPlane || plane === metricPlane)
-    .filter(([, key]) => summary.measurementSchemaVersion !== 2 || !['leftKnee', 'rightKnee'].includes(key))
+    .filter(([, key]) => !hasCycleMetrics || !['leftKnee', 'rightKnee'].includes(key))
     .map(([key, availabilityKey, label, unit, digits]) => ({
       key, label, unit, digits,
       value: summary.metricAvailability?.[availabilityKey] === false || !Number.isFinite(summary[key]) ? null : summary[key]
     }));
-  if (summary.measurementSchemaVersion !== 2) return rows;
+  if (!hasCycleMetrics) return rows;
   for (const [side, label] of [['left', '左'], ['right', '右']]) {
     const direction = side === 'left' ? 'leftToRight' : 'rightToLeft';
     const mean = summary.temporal?.[direction]?.meanMs;
     rows.push({
       key: direction, label: side === 'left' ? '左→右のステップ時間（推定）' : '右→左のステップ時間（推定）',
-      unit: '秒', digits: 3, value: Number.isFinite(mean) ? mean / 1000 : null
+      unit: '秒', digits: 3, value: Number.isFinite(mean) ? mean / 1000 : null,
+      sampleCount: summary.temporal?.[direction]?.count
     });
     if (plane === 'sagittal' && summary.kneePeaks?.cameraNearSide === side) {
       const rom = summary.kneePeaks[side + 'RomMedian'];
@@ -106,7 +108,10 @@ export function assessSessionComparison(current, previous) {
   if (current.patientId !== previous.patientId) return { reason: 'different-patient', rows: [] };
   if (current.plane !== previous.plane) return { reason: 'different-plane', rows: [] };
   if (!current.summary || !previous.summary) return { reason: 'unavailable-summary', rows: [] };
-  if (current.appVersion !== previous.appVersion) return { reason: 'different-version', rows: [] };
+  if (current.appVersion !== previous.appVersion ||
+      (current.summary.measurementSchemaVersion ?? null) !== (previous.summary.measurementSchemaVersion ?? null)) {
+    return { reason: 'different-version', rows: [] };
+  }
 
   const conditions = compareConditions(current, previous);
   if (conditions !== 'matched') return { reason: conditions + '-conditions', rows: [] };
@@ -114,7 +119,7 @@ export function assessSessionComparison(current, previous) {
   const earlierValues = new Map(sessionMetricRows(previous).map(({ key, value }) => [key, value]));
   const rows = [];
   for (const { key, label, unit, digits, value } of sessionMetricRows(current)) {
-    if (key === 'avgSpeed' && current.summary.measurementSchemaVersion === 2) {
+    if (key === 'avgSpeed' && current.summary.measurementSchemaVersion >= 2) {
       const distance = current.summary.speedCalibration?.distanceMeters;
       const previousDistance = previous.summary.speedCalibration?.distanceMeters;
       if (!Number.isFinite(distance) || !Number.isFinite(previousDistance) || Math.abs(distance - previousDistance) > .01) continue;

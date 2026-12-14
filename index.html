@@ -717,8 +717,11 @@
 
   <script type="module">
     import { LM, createInitialEmaValues } from './src/analysis/constants.js';
-    import { buildAnalysisDataPoint, buildFrameMetrics, calculateCalibratedSpeed } from './src/analysis/session.js';
-    import { calcJointAngles, calcLandmarkQuality, createGaitContactTracker, QUALITY_THRESHOLD_HIGH, QUALITY_THRESHOLD_LOW } from './src/analysis/metrics.js';
+    import { buildAnalysisDataPoint, buildFrameMetrics, calculateCalibratedSpeed, smoothVideoAngles } from './src/analysis/session.js';
+    import { createLegTracker } from './src/analysis/legTracking.js';
+    import { detectVideoContacts, isVideoContactObservation } from './src/analysis/videoContacts.js';
+    import { createVideoAnalysisSampler, VIDEO_ANALYSIS_SAMPLE_RATE } from './src/video/analysisSampler.js';
+    import { calcImagePlaneAngles, calcLandmarkQuality, QUALITY_THRESHOLD_HIGH, QUALITY_THRESHOLD_LOW } from './src/analysis/metrics.js';
     import { MAX_OBSERVATION_GAP_MS, segmentIncludesTimestamp } from './src/analysis/gaitQuality.js';
     import { measureGait } from './src/analysis/result.js';
     import { buildStoredPatientIdState, clearAppPreferences, hasStoredConsent, persistConsent, persistPatientId } from './src/app/bootstrap.js';
@@ -748,13 +751,13 @@
     import { buildCameraConstraints, listAvailableVideoInputs, releaseCameraResources, shouldRestartCameraForOrientationChange, startCameraStreamWithFallbacks, stopMediaStream, waitForVideoMetadataAndPlay } from './src/video/camera.js';
     import { calcVideoDrawRect, calculateCanvasLayout, getDefaultVideoAspectRatio, resolveDisplaySourceDimensions, syncCanvasDisplaySize } from './src/video/display.js';
     import { buildAnalyzedVideoFilename, buildRecordingFilename, buildRecordingMetadata, closeSaveRecordingDialog, createCanvasRecordingSession, downloadBlob, formatRecordingInfoText, resetRecordedVideoState, showSaveRecordingDialog as showRecordingSaveDialog } from './src/video/recording.js';
-    import { cancelScheduledHandle, cancelScheduledMediaWork, clearLoadedVideoState as clearVideoRuntimeState, findInterpolatedAnalysisPoint, getAnalysisTimestampOffset, getMediaPipeTimestamp, getPostAnalysisStopPlan, getSourceMode, prepareForVideoLoad, scheduleAnalysisFrame, scheduleMediaWork, shouldSkipPreDraw, shouldSkipPostDraw } from './src/video/runtime.js';
-    import { configureVideoElementForFile, createVideoFileInput, disposeVideoFileInput, startVideoPlaybackForAnalysis, triggerVideoFilePicker, waitForVideoLoad } from './src/video/videoFile.js';
+    import { cancelScheduledHandle, cancelScheduledMediaWork, clearLoadedVideoState as clearVideoRuntimeState, findInterpolatedAnalysisPoint, getAnalysisTimestampOffset, getMediaPipeTimestamp, getPostAnalysisStopPlan, getSourceMode, prepareForVideoLoad, scheduleMediaWork } from './src/video/runtime.js';
+    import { configureVideoElementForFile, createVideoFileInput, disposeVideoFileInput, triggerVideoFilePicker, waitForVideoLoad } from './src/video/videoFile.js';
 
     import { buildExportFrames, createSourceFrameRateSampler, drawVideoInRealTime, normalizeVideoRange, seekDecodedVideoFrame, withVideoDeadline } from './src/video/export.js';
 
     // ── VERSION TAG (for cache-busting verification) ──────────────────────────────
-    console.log('[Gait-Vision] v3.10.76 loaded — Safari PDF sharing and time inputs');
+    console.log('[Gait-Vision] v3.10.77 loaded — video contact, laterality and projected angles');
 
     // ── DEBUG LOG PANEL (スマホ Safari 診断用) ────────────────────────────────────
     // sessionStorage にログを永続化することで、画面がリセットされた後でも読み出せる。
@@ -874,7 +877,7 @@
     let recordedVideoBlob = null;
     let recordingMimeType = '';
     let animationFrameId = null;
-    let bridgeDrawRafId = null; // ブリッジ描画ループ用 rAF ID（startAnalysis スコープ外からキャンセル可能にする）
+    let analysisVideoAbortController = null;
     let patientId = '';
     let analysisStartEpochMs = null;
     let analysisStartMpTimestamp = null;
@@ -902,7 +905,7 @@
     let gaitEvents = [];
     let analysisFrameCount = 0;
     let emaValues = createInitialEmaValues();
-    const contactTracker = createGaitContactTracker({ maxGapMs: MAX_OBSERVATION_GAP_MS });
+    let contactFrames = [];
     let observationSamples = [];
     let observationStartMs = null;
 
@@ -1338,7 +1341,7 @@
         hasAnalysisData: analysisData.length > 0,
         isAnalyzing,
         analysisPoints: analysisData.length,
-        stepCount: gaitEvents.length,
+        stepCount: isAnalyzing ? null : gaitEvents.length,
         hasVideoFile: !!videoFileUrl
       });
       // syncUI は解析中に 18ms 間隔で呼ばれるため、isAnalyzing=true 中はログを省略する
@@ -1463,7 +1466,7 @@
       cameraSelect.value = selectedValue || 'environment';
     }
 
-    function drawEnhancedLandmarks(landmarks, worldLandmarks, showLabels = false,
+    function drawEnhancedLandmarks(landmarks, _worldLandmarks, showLabels = false,
                                    ctx = canvasCtx, canvasW = canvasElement.width, canvasH = canvasElement.height,
                                    videoW = 0, videoH = 0) {
       if (!landmarks || landmarks.length === 0) return;
@@ -1550,13 +1553,13 @@
       });
       ctx.restore();
 
-      if (showLabels && worldLandmarks && worldLandmarks.length > 0) {
-        const angles = calcJointAngles(worldLandmarks, landmarks);
+      if (showLabels) {
+        const { angles } = calcImagePlaneAngles(landmarks, { width: scaleX, height: scaleY, plane: 'sagittal' });
         if (angles) {
           const labels = [
             [LM.LEFT_KNEE, '膝', angles.leftKnee], [LM.RIGHT_KNEE, '膝', angles.rightKnee],
-            [LM.LEFT_HIP, '体幹–大腿', angles.leftHip], [LM.RIGHT_HIP, '体幹–大腿', angles.rightHip],
-            [LM.LEFT_ANKLE, '足首', angles.leftAnkle], [LM.RIGHT_ANKLE, '足首', angles.rightAnkle]
+            [LM.LEFT_HIP, '体幹–大腿角', angles.leftHip], [LM.RIGHT_HIP, '体幹–大腿角', angles.rightHip],
+            [LM.LEFT_ANKLE, '下腿–足部角', angles.leftAnkle], [LM.RIGHT_ANKLE, '下腿–足部角', angles.rightAnkle]
           ];
           for (const [index, label, value] of labels) {
             if (Number.isFinite(value)) drawAngleLabel(landmarks[index], label + ': ' + Math.round(value) + '°', ctx, scaleX, scaleY, offsetX, offsetY);
@@ -2039,6 +2042,7 @@
       analysisData = [];
       gaitEvents = [];
       observationSamples = [];
+      contactFrames = [];
       observationStartMs = null;
       saveState = '';
       captureSetup.resetExportMode();
@@ -2107,7 +2111,8 @@
       result.measurement = measureGait({
         frames: result.poseFrames, events, samples: result.samples,
         startMs: result.observationStartMs, endMs: result.observationEndMs,
-        plane: result.context.plane, camera: result.context.conditions.camera
+        plane: result.context.plane, camera: result.context.conditions.camera,
+        nominalFps: result.context.captureMode === 'video' ? VIDEO_ANALYSIS_SAMPLE_RATE : null
       });
       result.frames = result.measurement.frames;
       result.summary = summarizeResult(result);
@@ -2153,12 +2158,20 @@
         else if (reason !== 'ended') recordVideoAnalysisStopTime();
       }
       if (analysisData.length > 0) {
+        const camera = currentSession.conditions.camera;
+        const cameraNearSide = camera === '左側' ? 'left' : camera === '右側' ? 'right' : null;
+        const isVideo = currentSession.captureMode === 'video';
+        gaitEvents = detectVideoContacts(contactFrames, {
+          plane: currentSession.plane, cameraNearSide,
+          canvasWidth: analysisCanvasWidth, canvasHeight: analysisCanvasHeight,
+          sourceFps: isVideo ? sourceFrameRateSampler.getObservedRate() : null
+        });
         const endMs = analysisVideoRange
           ? Math.max(analysisVideoRange.endSec * 1000 + mpTimestampOffset, observationStartMs)
           : getCurrentMediaPipeTimestamp();
         const result = {
           context: currentSession,
-          poseFrames: analysisData,
+          poseFrames: isVideo ? smoothVideoAngles(analysisData) : analysisData,
           samples: observationSamples,
           observationStartMs,
           observationEndMs: endMs,
@@ -2182,6 +2195,7 @@
       } else {
         saveState = '有効な骨格データがありません。全身が映る区間を選んでください。';
       }
+      contactFrames = [];
       stopAllProcessing();
       if (!completedResult) return;
       chartController.showAnalysis(completedResult.frames, { maxGapMs: completedResult.maxGapMs });
@@ -2292,17 +2306,7 @@
 
         if (selectedRange) {
           videoElement.onended = null;
-          try {
-            ({ videoEpochBaseMs } = await startVideoPlaybackForAnalysis({
-              videoElement,
-              startSec: selectedRange.startSec
-            }));
-          } catch (error) {
-            console.warn('[Analysis] playback did not start:', error);
-            showNotification('動画を再生できませんでした。もう一度お試しください。', 'error');
-            return false;
-          }
-          mpTimestampOffset = getAnalysisTimestampOffset(videoElement.currentTime * 1000, lastDetectForVideoTimestamp);
+          videoElement.pause();
         } else {
           videoEpochBaseMs = null;
           mpTimestampOffset = 0;
@@ -2363,6 +2367,21 @@
           }
         }
 
+        if (selectedRange) {
+          // End the previous pose track in the existing graph. Empty warm-up
+          // frames are outside the analysis and preserve the monotonic clock.
+          canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+          try {
+            for (let pass = 0; pass < 2; pass++) {
+              lastDetectForVideoTimestamp = Math.max(0, lastDetectForVideoTimestamp + 34);
+              await poseLandmarker.detectForVideo(canvasElement, lastDetectForVideoTimestamp);
+            }
+          } catch (error) {
+            console.warn('[Analysis] Could not clear the previous pose track:', error);
+          }
+          mpTimestampOffset = getAnalysisTimestampOffset(selectedRange.startSec * 1000, lastDetectForVideoTimestamp);
+        }
+
         // ── ブラックアウト防止: resizeCanvas() はキャンバスをクリアするため、
         // scheduleNext() で最初のフレームが届くまでの間（~33ms）キャンバスが
         // 真っ黒になる。リサイズ直後に現在のビデオフレームを描画することで
@@ -2392,8 +2411,8 @@
           createInitialEmaValues,
           now: () => Date.now()
         }));
-        contactTracker.reset();
         observationSamples = [];
+        contactFrames = [];
         observationStartMs = selectedRange
           ? Math.floor(selectedRange.startSec * 1000 + mpTimestampOffset)
           : getCurrentMediaPipeTimestamp();
@@ -2438,466 +2457,140 @@
         analysisCanvasWidth  = analysisCanvasW;
         analysisCanvasHeight = analysisCanvasH;
 
-        let frameCount = 0;
-        let lastMpTimestamp = -1;
-        let isProcessingFrame = false; // detectForVideo の await 中は true
-        let preDraw_skipCount = 0; // processFrame で preDraw.skip が続いた回数（デバッグ用）
-
-        // ── ブリッジ描画ループ: 解析開始〜最初のrVFC+detectForVideo完了までのギャップを埋める ──
-        // 問題:
-        //   解析開始後、最初の processFrame（drawImage→detectForVideo→drawEnhancedLandmarks）
-        //   が完了するまでに最大で「rVFC待ち(〜333ms@3fps) + detectForVideo(50〜200ms)」
-        //   ≈ 500ms以上の空白が生じる。
-        //   この間 canvasElement は静止したまま（または黒）だが動画フレームは進んでいる。
-        //   videoElement は display:none なのでユーザーには「映像が先行してマーカーが遅れる」
-        //   ように見える（canvasと動画の内容がズレているため）。
-        //
-        // 解決策:
-        //   frameCount が 0 の間（processFrame がまだ1回も drawImage を実行していない間）、
-        //   rAF ベースの軽量ループで canvas を videoElement の現在フレームで更新し続ける。
-        //   processFrame が初めて drawImage を呼んだ瞬間に frameCount が 1 になり
-        //   ブリッジは自動停止する。
-        //
-        // 安全性:
-        //   - ブリッジは drawImage のみ（detectForVideo は一切呼ばない）→ 超軽量
-        //   - processFrame の isProcessingFrame ガードとの競合なし
-        //   - stopAllProcessing() で isAnalyzing=false になれば即停止
-        //   - videoFile モードのみ適用（カメラモードはrAF頻度が高く問題が出にくい）
-        bridgeDrawRafId = null; // 前回のブリッジが残っていればリセット
-        if (videoFileUrl) {
-          const _runBridge = () => {
-            if (frameCount >= 1 || !isAnalyzing) {
-              bridgeDrawRafId = null;
-              return;
-            }
-            if (videoElement.readyState >= 2 && videoElement.videoWidth > 0) {
-              const cW = canvasElement.width;
-              const cH = canvasElement.height;
-              const vW = videoElement.videoWidth;
-              const vH = videoElement.videoHeight;
-              if (cW > 0 && cH > 0) {
-                const rect = calcVideoDrawRect(cW, cH, vW, vH);
-                canvasCtx.clearRect(0, 0, cW, cH);
-                canvasCtx.drawImage(videoElement, rect.x, rect.y, rect.w, rect.h);
-              }
-            }
-            bridgeDrawRafId = requestAnimationFrame(_runBridge);
-          };
-          bridgeDrawRafId = requestAnimationFrame(_runBridge);
-          dbgLog('[startAnalysis] bridge draw loop started');
-        }
-
-        // ── スタック検出タイマー ──────────────────────────────────────────────
-        // ended=true は processFrame の Pre-draw ゲートで即座に stopAllProcessing() を
-        // 呼ぶように修正済みのため、ended による無限ループは起きない。
-        // paused=true の場合も PREDRAW_PAUSED_LIMIT (約1秒) で強制停止する。
-        // stuckTimer は上記の高速ガードをすり抜けた場合のバックストップとして残す。
-        // rVFC 環境では ended/paused の動画に rVFC を登録しても発火しないため
-        // processFrame が呼ばれないケース（= 完全なサイレント失敗）のみカバーする。
-        const STUCK_TIMEOUT_MS = 8000;
-        let stuckTimerHandle = null;
-        if (videoFileUrl) {
-          stuckTimerHandle = setTimeout(() => {
-            if (!isAnalyzing || frameCount > 0) return;
-            console.error('[Analysis] STUCK: frameCount=0 after ' + STUCK_TIMEOUT_MS + 'ms'
-              + ' | paused=' + videoElement.paused
-              + ' ended=' + videoElement.ended
-              + ' readyState=' + videoElement.readyState
-              + ' currentTime=' + videoElement.currentTime?.toFixed(4)
-              + ' skipCount=' + preDraw_skipCount);
-            showNotification('動画の再生が開始できませんでした。もう一度お試しください。', 'error');
-            void completeAnalysis({ reason: 'error' });
-          }, STUCK_TIMEOUT_MS);
-        }
-        const clearStuckTimer = () => {
-          if (stuckTimerHandle !== null) {
-            clearTimeout(stuckTimerHandle);
-            stuckTimerHandle = null;
-          }
-        };
-
-        // ── 解析開始直後の安定化設計（3層防御）────────────────────────────────
-        // 問題: MediaPipe は開始直後の数フレームでランドマーク位置が不安定になる。
-        //   - GPU/CPUモデルのウォームアップ中は visibility スコアが低い
-        //   - プレビューループの残影（前回推論の状態）を引き継ぐ場合がある
-        //   - 動画デコーダーが最初のフレームを安定してデコードするまでに数フレーム必要
-        //   - 不安定フレームで歩行状態機械（detectGaitEvent）が動くと EMA や状態変数が汚染される
-        //
-        // 2層防御（StableGateは廃止）:
-        //   Layer 1 – ANALYSIS_WARMUP_FRAMES（ハードウォームアップ）:
-        //             最初のN検出フレームは描画のみ。
-        //             接地候補・EMA・採用フレームの更新をスキップ。
-        //             ウォームアップ完了後にgait状態変数をリセットしてクリーンな状態で開始。
-        //             【廃止】StableGate（連続高品質要件）:
-        //             矢状面動画では visibility が低くなりがちで、高品質フレームが
-        //             連続しないと永遠に詰まる問題が発生したため廃止。
-        //             代わりにHardWarmup後の最初の中品質以上フレームでEMAを初期化して即開始。
-        //   Layer 2 – Visibility 品質ゲート（通常解析中も継続）:
-        //             QUALITY_THRESHOLD_HIGH (0.70) 未満のフレームはデータに追加しない。
-        //             EMAは QUALITY_THRESHOLD_LOW (0.50) 以上なら更新する。
-        //
-        // FPS別の WARMUP 時間（ANALYSIS_WARMUP_FRAMES=3）:
-        //   30fps → 3フレーム ≈  100ms（GPU安定化には十分）
-        //   3fps  → 3フレーム ≈ 1000ms（矢状面動画）
-        //   → フレーム数ベースなのでFPS非依存
-        const ANALYSIS_WARMUP_FRAMES = 3;  // 最低限スキップするフレーム数
-        // StableGate は廃止（高品質連続要件が矢状面動画で詰まりを引き起こすため）。
-        // HardWarmup完了後の最初の中品質以上フレームで EMA を初期化して即座に解析開始する。
-        let warmupComplete = false;        // ウォームアップ完了後にtrueになる
-
-        const scheduleNext = () => {
-          // Re-read isAnalyzing at schedule time (not closure-captured value)
-          // to prevent a stale true value from queueing a frame after stopAllProcessing().
-          ({
-            animationFrameId,
-            videoFrameCallbackHandle
-          } = scheduleAnalysisFrame({
-            isAnalyzing: isAnalyzing,
-            isVideoMode: !!videoFileUrl,
-            videoElement,
-            callback: processFrame,
-            requestAnimationFrameFn: requestAnimationFrame
-          }));
-        };
-
         const activeAnalysisData = analysisData;
-        const finishVideoAnalysis = () => {
-          clearStuckTimer();
-          void completeAnalysis({ reason: 'ended', endSec: selectedRange.endSec });
-        };
+        const imageSize = { width: analysisCanvasW, height: analysisCanvasH };
+        const camera = currentSession.conditions.camera;
+        const cameraNearSide = camera === '左側' ? 'left' : camera === '右側' ? 'right' : null;
+        const legTracker = createLegTracker({
+          plane: analysisPlane, cameraNearSide, canvasWidth: analysisCanvasW, canvasHeight: analysisCanvasH
+        });
+        const warmupFrames = 3;
+        const fileAbort = selectedRange ? new AbortController() : null;
+        analysisVideoAbortController = fileAbort;
+        const sampler = selectedRange && createVideoAnalysisSampler({
+          video: videoElement, range: selectedRange, signal: fileAbort.signal
+        });
+        const isCurrent = () => isAnalyzing && analysisData === activeAnalysisData;
+        let scheduledChartAt = 0;
 
-        async function processFrame(_, metadata) {
-        try {
-          // Guard: if analysis was stopped between the time this frame was
-          // scheduled and now, bail out immediately without scheduling the next frame.
-          if (!isAnalyzing || analysisData !== activeAnalysisData) return;
-          const videoTime = metadata?.mediaTime ?? videoElement.currentTime;
-          if (selectedRange && videoTime >= selectedRange.endSec) {
-            finishVideoAnalysis();
-            return;
+        function scheduleNext() {
+          if (!isCurrent()) return;
+          if (sampler) {
+            void sampleVideoFrame();
+          } else {
+            animationFrameId = requestAnimationFrame(() => void processFrame());
           }
-          if (selectedRange && videoTime + .001 < selectedRange.startSec) {
-            scheduleNext();
-            return;
-          }
-          sourceFrameRateSampler.add(metadata);
+        }
 
-          // ── 並行実行防止ガード ─────────────────────────────────────────────────
-          // detectForVideo は await で 50〜200ms かかるが、その間にも rVFC / rAF が
-          // 次のフレームで processFrame を呼び出すことがある。
-          // 前の detectForVideo がまだ実行中（isProcessingFrame=true）の場合は
-          // そのフレームをスキップして次を待つ。
-          // これにより canvasElement への drawImage 競合を防ぎ、
-          // analysisData のランドマークが正しいフレームに対応することを保証する。
-          if (isProcessingFrame) {
-            scheduleNext();
-            return;
-          }
-
-          // ── ステージ1: Pre-draw ゲートチェック ────────────────────────────────
-          // readyState / paused / ended をチェック。タイムスタンプ比較はまだ行わない。
-          // このチェックは drawImage より前に行うことで不要な canvas 書き込みを防ぐ。
-          //
-          // ended=true (どの frameCount でも):
-          //   onended が既に発火していれば isAnalyzing=false になっており
-          //   processFrame の先頭ガードで return している。
-          //   ここに来た = onended が未発火/遅延 or scheduleNext() 後に ended になった。
-          //   どちらの場合も即座に stopAllProcessing() を呼んで安全網とする。
-          //   rVFC 環境では ended=true の動画に rVFC を登録しても発火しないため
-          //   scheduleNext() を呼ぶと永久に何も起きないデッドロックになる。
-          //   rAF 環境でも scheduleNext() を呼ぶと高速 rAF ループになるだけ。
-          //   → どちらも scheduleNext() せず即停止するのが正解。
-          //
-          // paused=true & frameCount=0:
-          //   startVideoPlaybackForAnalysis() は playing イベントを待ってから
-          //   return しているため、直後は paused=false のはず。
-          //   もし paused=true なら play() が失敗しているか、ごく短い動画で
-          //   playing→ended が一瞬で発生した（その場合は ended=true で上の分岐に入る）。
-          //   PREDRAW_PAUSED_LIMIT 回連続してもフレームが来なければ stopped として扱う。
-          //
-          // paused=true & frameCount>0:
-          //   rVFC 環境: 動画が一時停止されると rVFC は発火しなくなるため問題なし。
-          //   rAF 環境: scheduleNext() で rAF ループが続くが、stuckTimer は既に解除済み。
-          //             ここでは scheduleNext() を継続し、video が resume したら自然に再開。
-          const PREDRAW_PAUSED_LIMIT = 60; // ~1s at 60fps
-          {
-            const preDraw = shouldSkipPreDraw({
-              readyState: videoElement.readyState,
-              isVideoMode: !!videoFileUrl,
-              isPaused: videoElement.paused,
-              isEnded: videoElement.ended
-            });
-            if (preDraw.skip) {
-              preDraw_skipCount++;
-              if (preDraw_skipCount <= 5 || preDraw_skipCount % 60 === 0) {
-                console.warn('[processFrame] preDraw.skip #' + preDraw_skipCount
-                  + ' frameCount=' + frameCount
-                  + ' paused=' + videoElement.paused + ' ended=' + videoElement.ended
-                  + ' readyState=' + videoElement.readyState
-                  + ' currentTime=' + videoElement.currentTime.toFixed(4));
-              }
-              if (preDraw.ended) {
-                // ended=true: onended 遅延/未発火の安全網として即停止
-                // rVFC 環境では ended 動画に登録しても発火しない → デッドロック防止
-                clearStuckTimer();
-                console.warn('[Analysis] video.ended detected in processFrame'
-                  + ' (frameCount=' + frameCount + ') — stopping as safety net');
-                finishVideoAnalysis();
-                return;
-              }
-              // paused=true かつ frameCount=0 が一定回数以上続く場合は強制停止
-              // (play() が実際には開始していない可能性)
-              if (videoFileUrl && videoElement.paused && frameCount === 0
-                  && preDraw_skipCount >= PREDRAW_PAUSED_LIMIT) {
-                clearStuckTimer();
-                console.error('[Analysis] paused=true persists for ' + preDraw_skipCount
-                  + ' frames with frameCount=0 — aborting analysis');
-                showNotification('動画の再生が開始できませんでした。もう一度お試しください。', 'error');
-                void completeAnalysis({ reason: 'error' });
-                return;
-              }
-              scheduleNext();
-              return;
-            }
-            // 正常にフレームを処理できた → stuckTimer を解除
-            if (frameCount === 0) clearStuckTimer();
-            preDraw_skipCount = 0;
-          }
-
-          // ── ステージ2: drawImage でフレームを canvas に固定 ───────────────────
-          // detectForVideo(videoElement, ...) は非同期で 50〜200ms かかるが、
-          // その間も videoElement は再生し続ける。
-          // canvasElement（drawImage で固定済みの静止フレーム）を detectForVideo に
-          // 渡すことで、推論中も映像が進んでいても常に「描画したフレームT」の
-          // 姿勢を推定できる。
-          const analysisVW = videoElement.videoWidth;
-          const analysisVH = videoElement.videoHeight;
-          const analysisRect = calcVideoDrawRect(analysisCanvasW, analysisCanvasH, analysisVW, analysisVH);
-          canvasCtx.clearRect(0, 0, analysisCanvasW, analysisCanvasH);
-          canvasCtx.drawImage(videoElement, analysisRect.x, analysisRect.y, analysisRect.w, analysisRect.h);
-
-          // ── ステージ3: drawImage直後にタイムスタンプを確定 ─────────────────────
-          // drawImage完了直後に取得するため、canvasElement に描画されたフレームの
-          // currentTime と正確に一致する。
-          // rVFC 環境では video が paused されているので pre-draw 取得と同値だが、
-          // rAF フォールバック環境では clearRect + drawImage の実行中に
-          // video.currentTime が進む可能性があるため post-draw 取得が正確。
-          const detectTimestamp = getCurrentMediaPipeTimestamp(videoTime);
-
-          // ── ステージ4: Post-draw タイムスタンプ単調性チェック ──────────────────
-          // detectTimestamp <= lastMpTimestamp の場合は同じフレームを再処理しない。
-          // このチェックを drawImage 後に行うことで、mpTimestamp（pre-draw）と
-          // lastMpTimestamp（前回の detectTimestamp）の非対称比較を避ける。
-          if (detectTimestamp <= lastDetectForVideoTimestamp || shouldSkipPostDraw({
-            isVideoMode: !!videoFileUrl,
-            detectTimestamp,
-            lastMpTimestamp
-          })) {
-            scheduleNext();
-            return;
-          }
-
-          // ── フレームカウント更新（実際に処理するフレームのみ） ──────────────────
-          frameCount += 1;
-          analysisFrameCount = frameCount;
-
-          // detectTimestampを使って分析状態を更新（すべて post-draw タイムスタンプ基準）
-          const prevAnalysisStartMpTimestamp = analysisStartMpTimestamp;
-          analysisStartMpTimestamp = prevAnalysisStartMpTimestamp == null
-            ? detectTimestamp
-            : prevAnalysisStartMpTimestamp;
-          lastMpTimestamp = detectTimestamp;
-
-          // On the very first analysed frame, record the video's absolute currentTime
-          // and video dimensions so the export pipeline can use the same time base
-          // and landmark normalisation reference as analysisData.elapsedMs / landmarks.
-          //
-          // analysisVideoStartMs = detectTimestamp - mpTimestampOffset
-          //   = currentTime_at_drawImage * 1000
-          // This is the exact video position at which the canvas was frozen, so
-          //   getSafeVideoElapsedMs(exportVideo) - analysisVideoStartMs
-          // will precisely match
-          //   detectTimestamp - analysisStartMpTimestamp (== elapsedMs)
-          // for every exported frame.
-          if (prevAnalysisStartMpTimestamp == null && analysisStartMpTimestamp != null) {
-            analysisVideoStartMs = analysisStartMpTimestamp - mpTimestampOffset;
-            analysisVideoWidth  = videoElement.videoWidth;
-            analysisVideoHeight = videoElement.videoHeight;
-            console.log('[Analysis] first frame | detectTimestamp:', detectTimestamp.toFixed(1),
-              '| mpTimestampOffset:', mpTimestampOffset,
-              '| analysisVideoStartMs:', analysisVideoStartMs.toFixed(1),
-              '| videoCurrentTime:', videoElement.currentTime.toFixed(4));
-          }
-          const elapsedMs = Math.max(0, detectTimestamp - analysisStartMpTimestamp);
-          if (frameCount <= 3) {
-            console.log('[Analysis] frame', frameCount,
-              '| detectTimestamp:', detectTimestamp.toFixed(1),
-              '| elapsedMs:', elapsedMs.toFixed(1),
-              '| videoCurrentTime:', videoElement.currentTime.toFixed(4));
-          }
-
-          // canvasElement（固定フレーム）を渡して推論 → ランドマークと映像が常に一致
-          // Record the timestamp so subsequent runs maintain monotonicity.
-          lastDetectForVideoTimestamp = detectTimestamp;
-          isProcessingFrame = true;
-          let results;
-          const observation = { timestamp: detectTimestamp, usable: false, contactUsable: false };
-          observationSamples.push(observation);
+        async function sampleVideoFrame() {
           try {
-            results = await poseLandmarker.detectForVideo(canvasElement, detectTimestamp);
+            const videoTime = await sampler.next();
+            if (!isCurrent()) return;
+            if (videoTime === null) {
+              void completeAnalysis({ reason: 'ended', endSec: selectedRange.endSec });
+              return;
+            }
+            await processFrame(videoTime);
           } catch (error) {
-            contactTracker.reset();
-            throw error;
-          } finally {
-            isProcessingFrame = false;
+            if (fileAbort.signal.aborted || !isCurrent()) return;
+            console.warn('[Analysis] Cannot decode the selected video frame:', error);
+            showNotification('動画フレームを読み込めませんでした。読み込めたところまでの結果を表示します。', 'warning');
+            void completeAnalysis({ reason: 'error' });
           }
+        }
 
-          // await 完了後に解析が停止されていた場合は後処理をスキップ
-          if (!isAnalyzing || analysisData !== activeAnalysisData) return;
+        async function processFrame(videoTime) {
+          if (!isCurrent()) return;
+          try {
+            if (videoElement.readyState < 2) return;
+            const videoW = videoElement.videoWidth;
+            const videoH = videoElement.videoHeight;
+            const rect = calcVideoDrawRect(analysisCanvasW, analysisCanvasH, videoW, videoH);
+            canvasCtx.clearRect(0, 0, analysisCanvasW, analysisCanvasH);
+            canvasCtx.drawImage(videoElement, rect.x, rect.y, rect.w, rect.h);
 
-          if (results.landmarks && results.landmarks.length > 0) {
-            const landmarks = results.landmarks[0];
-            const worldLandmarks = results.worldLandmarks ? results.worldLandmarks[0] : null;
-
-            // ── Layer 1: ランドマーク品質スコアを計算 ──────────────────────────
-            // 必須関節（両肩・両股・両膝・両踵）の visibility 平均値。
-            // 0.0〜1.0 のスコアで、高いほど検出が安定している。
-            const landmarkQuality = calcLandmarkQuality(landmarks, analysisPlane);
-            const isHighQuality = landmarkQuality >= QUALITY_THRESHOLD_HIGH;
-            const isMidQuality  = landmarkQuality >= QUALITY_THRESHOLD_LOW;
-
-            // ── 常にランドマークを描画（低品質でもユーザーに状況を見せる）──────
-            // detectForVideo(canvasElement, ...) はランドマーク座標をキャンバス全体
-            // (黒帯を含む) で正規化する。そのため drawEnhancedLandmarks に videoW/H を
-            // 渡すと calcVideoDrawRect が黒帯オフセットを二重適用してしまい、
-            // マーカー位置がずれる。videoW=0/videoH=0 を渡すと内部で
-            //   rect = {x:0, y:0, w:acW, h:acH}
-            // となり lm_x=lm.x*acW / lm_y=lm.y*acH となって正しいキャンバス座標になる。
-            // (プレビューは detectForVideo(videoElement) → 動画サイズ正規化なので
-            //  videoW/H を渡す必要がある。解析ループだけこの修正が必要。)
-            drawEnhancedLandmarks(landmarks, worldLandmarks, false,
-              canvasCtx, analysisCanvasW, analysisCanvasH, 0, 0);
-
-            // ── ウォームアップ中インジケーター描画 ────────────────────────────────
-            // HardWarmup中はキャンバス右上に「安定化中...」を表示し、
-            // ユーザーにマーカーが安定していることを確認させる。
-            if (frameCount <= ANALYSIS_WARMUP_FRAMES) {
-              const iw = analysisCanvasW;
-              const fontSize = Math.max(12, Math.min(18, Math.floor(iw / 30)));
-              canvasCtx.save();
-              const label = `安定化中... (${frameCount}/${ANALYSIS_WARMUP_FRAMES})`;
-              canvasCtx.font = `bold ${fontSize}px sans-serif`;
-              const tw = canvasCtx.measureText(label).width;
-              const pad = 6;
-              const bx = iw - tw - pad * 2 - 8;
-              const by = 8;
-              const bw = tw + pad * 2;
-              const bh = fontSize + pad * 2;
-              canvasCtx.fillStyle = 'rgba(0,0,0,0.55)';
-              canvasCtx.beginPath();
-              canvasCtx.roundRect(bx, by, bw, bh, 4);
-              canvasCtx.fill();
-              canvasCtx.fillStyle = '#FFD700'; // ゴールド
-              canvasCtx.fillText(label, bx + pad, by + pad + fontSize - 2);
-              canvasCtx.restore();
+            // In video mode, the canvas contains a still image at the fixed sample position.
+            const timestamp = getCurrentMediaPipeTimestamp(videoTime);
+            if (timestamp <= lastDetectForVideoTimestamp) return;
+            lastDetectForVideoTimestamp = timestamp;
+            analysisFrameCount++;
+            if (analysisStartMpTimestamp === null) {
+              analysisStartMpTimestamp = timestamp;
+              analysisVideoStartMs = timestamp - mpTimestampOffset;
+              analysisVideoWidth = videoW;
+              analysisVideoHeight = videoH;
             }
 
-            // ── Layer 1(WARMUP): 最初のN検出フレームは描画のみ ─────────────────
-            // ウォームアップ中は接地候補・EMA・採用フレームの更新をスキップ。
-            // 不安定ランドマークで状態変数が汚染されると以降の解析全体に影響する。
-            const isInHardWarmup = frameCount <= ANALYSIS_WARMUP_FRAMES;
-            if (isInHardWarmup) {
-              if (frameCount === 1 || frameCount === ANALYSIS_WARMUP_FRAMES) {
-                dbgLog('[Analysis] HARD-WARMUP frame=' + frameCount + '/' + ANALYSIS_WARMUP_FRAMES
-                  + ' quality=' + landmarkQuality.toFixed(3) + ' — all processing skipped');
-              }
-              scheduleNext();
-              return;
-            }
-
-            // ── Layer 2: 低品質フレームはスキップ（描画だけして終了）────────────
-            // WARMUP後も、isMidQuality 未満のフレームは完全スキップ。
-            // マーカーは表示するが、EMA更新もデータ追加もしない。
-            if (!isMidQuality) {
-              contactTracker.reset();
+            const observation = { timestamp, usable: false, contactUsable: false };
+            observationSamples.push(observation);
+            const contactFrame = { timestamp, contactUsable: false };
+            contactFrames.push(contactFrame);
+            const result = await poseLandmarker.detectForVideo(canvasElement, timestamp);
+            if (!isCurrent()) return;
+            if (!result.landmarks?.[0]) {
+              legTracker.reset();
               emaValues = createInitialEmaValues();
-              if (frameCount % 10 === 0) {
-                dbgLog('[Analysis] LOW-QUALITY frame skipped: score=' + landmarkQuality.toFixed(3) + ' frame=' + frameCount);
-              }
-              scheduleNext();
               return;
             }
 
-            // ── ウォームアップ完了後の初回フレームでEMAを初期化 ─────────────────
-            // HardWarmup後の最初の中品質以上フレームでEMAを実測値で初期化し、
-            // 即座に解析（gaitDetection + データ記録）を開始する。
-            // StableGate（連続高品質要件）は廃止：矢状面動画では visibility が低く
-            // 高品質フレームが連続しないため、そのまま詰まる問題を引き起こしていた。
-            if (!warmupComplete) {
-              prevTimestamp      = detectTimestamp;
-              warmupComplete = true;
-              console.log('[Analysis] WARMUP COMPLETE — EMA initialized. quality=' + landmarkQuality.toFixed(3)
-                + ' frame=' + frameCount + ' Gait detection & data recording START.');
-              // ウォームアップ完了後もgaitDetectionとデータ記録は下のコードで実行される
-              // （ここでreturnしない）
+            const { landmarks, worldLandmarks, reliability } = legTracker.update({
+              timestamp, landmarks: result.landmarks[0], worldLandmarks: result.worldLandmarks?.[0]
+            });
+            const quality = calcLandmarkQuality(landmarks, analysisPlane);
+            // Landmarks are normalized to the full canvas, including any letterbox.
+            drawEnhancedLandmarks(landmarks, worldLandmarks, false, canvasCtx, analysisCanvasW, analysisCanvasH, 0, 0);
+            if (analysisFrameCount <= warmupFrames) return;
+            if (quality < QUALITY_THRESHOLD_LOW) {
+              emaValues = createInitialEmaValues();
+              return;
             }
 
-            // ──────────────────────────────────────────────────────────────────────
-            // ここより下: ウォームアップ完了後の通常解析フレーム処理
-            // ──────────────────────────────────────────────────────────────────────
-            const deltaT = (prevTimestamp != null) ? (detectTimestamp - prevTimestamp) : 0;
-            // FPS適応型 EMA アルファ（表示用EmaValues用）
-            // 低FPS環境（矢状面動画: 2-3fps）では deltaT が大きくなるため、
-            // 固定 alpha=0.2 のままだと時定数が長くなりすぎ（3fps → τ≈1500ms）、
-            // 全フレームの平均に影響を与える。
-            // 補正式: α_adj = 1 - (1-0.2)^(deltaT/33)
-            // これにより 30fps 基準の時定数（τ≈149ms）を維持する。
-            const EMA_DISPLAY_BASE_ALPHA = 0.2;
-            const EMA_DISPLAY_BASE_DT = 33; // 30fps
-            const displayEmaAlpha = (deltaT > 0 && deltaT < 2000)
-              ? Math.min(0.95, 1 - Math.pow(1 - EMA_DISPLAY_BASE_ALPHA, deltaT / EMA_DISPLAY_BASE_DT))
-              : EMA_DISPLAY_BASE_ALPHA;
-            const { contactUsable, event } = contactTracker.update({ landmarks, worldLandmarks, timestamp: detectTimestamp });
-            observation.contactUsable = contactUsable;
-            observation.usable = isHighQuality;
-            if (event) gaitEvents.push(event);
+            const elapsedMs = timestamp - analysisStartMpTimestamp;
+            const deltaT = prevTimestamp === null ? 0 : timestamp - prevTimestamp;
+            const alpha = deltaT > 0 && deltaT < 2000
+              ? Math.min(0.95, 1 - Math.pow(0.8, deltaT / 33)) : 0.2;
+            Object.assign(contactFrame, { landmarks, worldLandmarks, reliability, contactUsable: true });
+            contactFrame.contactUsable = isVideoContactObservation(contactFrame);
+            observation.contactUsable = contactFrame.contactUsable;
+            observation.usable = quality >= QUALITY_THRESHOLD_HIGH;
 
-            const { angles, emaValues: updatedMetrics } = buildFrameMetrics({
-              plane: analysisPlane, worldLandmarks, landmarks, temporal: null,
-              previous: deltaT > MAX_OBSERVATION_GAP_MS ? null : emaValues, alpha: displayEmaAlpha
+            const metrics = buildFrameMetrics({
+              plane: analysisPlane, landmarks, worldLandmarks, imageSize, reliability, temporal: null,
+              previous: deltaT > MAX_OBSERVATION_GAP_MS ? null : emaValues, alpha
             });
-            emaValues = updatedMetrics;
-
+            emaValues = metrics.emaValues;
             const dataPoint = buildAnalysisDataPoint({
-              elapsedMs, analysisStartEpochMs, mpTimestamp: detectTimestamp, landmarks, worldLandmarks, angles, emaValues
+              elapsedMs, analysisStartEpochMs, mpTimestamp: timestamp, landmarks, worldLandmarks, emaValues,
+              angles: metrics.angles, rawTrunk: metrics.rawTrunk, rawPelvis: metrics.rawPelvis
             });
-            if (isHighQuality) analysisData.push(dataPoint);
-            chartController.updateCharts(dataPoint);
-            prevTimestamp = detectTimestamp;
-          } else {
-            contactTracker.reset();
+            if (observation.usable) analysisData.push(dataPoint);
+            if (!sampler || timestamp - scheduledChartAt >= 100) {
+              chartController.updateCharts(dataPoint);
+              scheduledChartAt = timestamp;
+            }
+            prevTimestamp = timestamp;
+            updateFPS();
+          } catch (error) {
+            legTracker.reset();
             emaValues = createInitialEmaValues();
+            console.warn('[Analysis] Frame inference failed:', error);
+          } finally {
+            if (isCurrent()) {
+              if (sampler) refreshAnalysisProgress();
+              scheduleNext();
+            }
           }
-
-          updateFPS();
-          scheduleNext();
-
-        } catch (error) {
-          if (error.message && error.message.includes('timestamp')) {
-            console.warn('[Analysis] Timestamp error (skipping frame):', error.message);
-          } else {
-            console.error('[Analysis] Error:', error);
-          }
-          scheduleNext();
-        }
         }
 
-        if (selectedRange) {
-          videoElement.onended = finishVideoAnalysis;
+        if (sampler && typeof videoElement.requestVideoFrameCallback === 'function') {
+          const collectDecodedRate = (_, metadata) => {
+            if (!isCurrent()) return;
+            sourceFrameRateSampler.add(metadata);
+            videoFrameCallbackHandle = videoElement.requestVideoFrameCallback(collectDecodedRate);
+          };
+          videoFrameCallbackHandle = videoElement.requestVideoFrameCallback(collectDecodedRate);
         }
-        if (selectedRange && videoElement.ended) finishVideoAnalysis();
-        else scheduleNext();
-
+        scheduleNext();
         return true;
       } finally {
         isStartingAnalysis = false;
@@ -2909,18 +2602,15 @@
       if (!analysisVideoRange) return;
       const currentSec = videoElement.currentTime;
       const lastSampleSec = (analysisVideoStartMs + (analysisData.at(-1)?.elapsedMs ?? 0)) / 1000;
-      const endSec = Math.min(analysisVideoRange.endSec, Math.max(lastSampleSec + 1 / 30, currentSec));
+      const endSec = Math.min(analysisVideoRange.endSec, Math.max(lastSampleSec + 1 / VIDEO_ANALYSIS_SAMPLE_RATE, currentSec));
       if (endSec > analysisVideoRange.startSec) analysisVideoRange = { ...analysisVideoRange, endSec };
     }
 
     function stopAllProcessing() {
       dbgLog('[stopAllProcessing] isAnalyzing=' + isAnalyzing + ' videoFileUrl=' + (videoFileUrl ? 'YES' : 'null') + ' analysisData=' + analysisData.length + ' onended=' + (videoElement.onended ? 'set' : 'null'));
       isAnalyzing = false;
-      // ブリッジ描画ループを確実に停止（isAnalyzing=false でも rAF が1回余分に発火する可能性があるため）
-      if (bridgeDrawRafId !== null) {
-        cancelAnimationFrame(bridgeDrawRafId);
-        bridgeDrawRafId = null;
-      }
+      analysisVideoAbortController?.abort();
+      analysisVideoAbortController = null;
       // ビデオファイルモードで解析を実行した場合は、データ件数にかかわらず results ビューに遷移する。
       // analysisData が 0 件（ランドマーク未検出）でも results ビューへ移動し、
       // エラーメッセージを表示する。capture のまま残ると「解析後に最初の画面へ戻った」ように見えるバグを修正。
@@ -2957,12 +2647,7 @@
         try { videoElement.pause(); } catch (_) { /* ignore */ }
       }
 
-      // ── 解析終了後に動画を先頭にシーク（2回目解析の準備）────────────────────
-      // startVideoPlaybackForAnalysis() の seek 判定を簡素化するため、
-      // 解析終了時に currentTime=0 に先行セットしておく。
-      // startVideoPlaybackForAnalysis は currentTime≠0 の場合のみ seek+100ms待機を行うため、
-      // ここで 0 にセットしておくと次回解析開始が高速になる。
-      // ended フラグは play() で解消されるため、ここではクリア不要。
+      // Reset the original video position after the ongoing seek has been canceled.
       if (videoFileUrl && videoElement && videoElement.currentTime !== 0) {
         try { videoElement.currentTime = 0; } catch (_) { /* ignore */ }
       }
@@ -3940,7 +3625,7 @@
       const sagittal = result.context.plane === 'sagittal';
       const definitions = {
         leftKnee: ['左膝の屈曲 (°)', '#2563eb', 'yAngle'], rightKnee: ['右膝の屈曲 (°)', '#c2410c', 'yAngle'],
-        leftHip: ['左 体幹–大腿 (°)', '#2563eb', 'yAngle'], rightHip: ['右 体幹–大腿 (°)', '#c2410c', 'yAngle'],
+        leftHip: ['左 体幹–大腿角 (°)', '#2563eb', 'yAngle'], rightHip: ['右 体幹–大腿角 (°)', '#c2410c', 'yAngle'],
         cadence: ['ケイデンス (歩/分)', '#047857', 'yCadence'], symmetry: ['対称性 (%)', '#6d28d9', 'ySymmetry'],
         trunk: ['体幹側方傾斜 (°)', '#b45309', 'yAngle']
       };

@@ -1,5 +1,5 @@
 import { createInitialEmaValues } from './constants.js';
-import { calcJointAngles, calcPelvicTilt, calcStepSymmetry, calcTrunkAngle, ema, getAlternatingStepIntervals, KneePeakTracker } from './metrics.js';
+import { calcImagePlaneAngles, calcJointAngles, calcPelvicTilt, calcStepSymmetry, calcTrunkAngle, ema, getAlternatingStepIntervals, KneePeakTracker } from './metrics.js';
 
 function getRecentGaitEvents(gaitEvents, timestamp, timeWindowMs = 20000) {
   const recent = [];
@@ -60,20 +60,53 @@ function stepMetrics({ gaitEvents, timestamp, plane }) {
   return { cadence, symmetry };
 }
 
-export function buildFrameMetrics({ plane, worldLandmarks, landmarks, gaitEvents = [], timestamp, previous, alpha = 0.2, temporal }) {
-  const angles = plane === 'sagittal' ? calcJointAngles(worldLandmarks, landmarks) : null;
+export function buildFrameMetrics({ plane, worldLandmarks, landmarks, imageSize, reliability, gaitEvents = [], timestamp, previous, alpha = 0.2, temporal }) {
+  const geometry = imageSize?.width > 0 && imageSize?.height > 0
+    ? calcImagePlaneAngles(landmarks, { ...imageSize, plane, reliability })
+    : {
+      angles: plane === 'sagittal' ? calcJointAngles(worldLandmarks, landmarks) : null,
+      trunk: plane === 'frontal' ? calcTrunkAngle(worldLandmarks, plane, landmarks) : null,
+      pelvis: calcPelvicTilt(worldLandmarks, plane, landmarks)
+    };
+  const { angles, trunk: rawTrunk, pelvis: rawPelvis } = geometry;
   const { cadence, symmetry } = temporal === undefined ? stepMetrics({ gaitEvents, timestamp, plane })
     : { cadence: temporal?.cadence ?? null, symmetry: temporal?.symmetry ?? null };
   const frame = {
     ...createInitialEmaValues(),
     ...angles,
     cadence,
-    trunk: plane === 'frontal' ? calcTrunkAngle(worldLandmarks, plane, landmarks) : null,
-    pelvis: calcPelvicTilt(worldLandmarks, plane, landmarks)
+    trunk: rawTrunk,
+    pelvis: rawPelvis
   };
   const emaValues = Object.fromEntries(Object.entries(frame).map(([key, value]) =>
     [key, smoothValue(previous?.[key], value, alpha)]));
-  return { angles, emaValues, symmetry };
+  return { angles, rawTrunk, rawPelvis, emaValues, symmetry };
+}
+
+const ANGLE_FIELDS = ['leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle', 'trunk', 'pelvis'];
+
+function rawAngle(frame, key) {
+  if (key === 'trunk') return frame.rawTrunk;
+  if (key === 'pelvis') return frame.rawPelvis;
+  return frame.angles?.[key];
+}
+
+export function smoothVideoAngles(frames) {
+  return frames.map((frame, index) => {
+    const before = frames[index - 1];
+    const after = frames[index + 1];
+    const connected = before && after && frame.mpTimestamp - before.mpTimestamp <= 40 &&
+      after.mpTimestamp - frame.mpTimestamp <= 40;
+    const smoothed = {};
+    for (const key of ANGLE_FIELDS) {
+      const current = rawAngle(frame, key);
+      const previous = connected ? rawAngle(before, key) : null;
+      const next = connected ? rawAngle(after, key) : null;
+      smoothed[key] = [previous, current, next].every(Number.isFinite)
+        ? (previous + 2 * current + next) / 4 : (current ?? null);
+    }
+    return { ...frame, ...smoothed };
+  });
 }
 
 export function recomputeGaitMetrics(analysisData, gaitEvents, plane) {
@@ -115,6 +148,8 @@ export function buildAnalysisDataPoint({
   landmarks,
   worldLandmarks,
   angles,
+  rawTrunk = null,
+  rawPelvis = null,
   emaValues,
   kneeSymmetry
 }) {
@@ -126,6 +161,8 @@ export function buildAnalysisDataPoint({
     landmarks,
     worldLandmarks,
     angles,
+    rawTrunk,
+    rawPelvis,
     speed: null,
     cadence: metric(emaValues.cadence, 0, 200),
     symmetry: metric(kneeSymmetry, 0, 100),

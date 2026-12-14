@@ -1,0 +1,328 @@
+import { LM } from './constants.js';
+import { MAX_OBSERVATION_GAP_MS } from './gaitQuality.js';
+
+const SIDES = ['left', 'right'];
+const FOOT_POINTS = {
+  left: { ankle: LM.LEFT_ANKLE, heel: LM.LEFT_HEEL },
+  right: { ankle: LM.RIGHT_ANKLE, heel: LM.RIGHT_HEEL }
+};
+const TORSO_POINTS = [LM.LEFT_HIP, LM.RIGHT_HIP, LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER];
+const CONTACT_POINTS = [...TORSO_POINTS, ...SIDES.flatMap(side => Object.values(FOOT_POINTS[side]))];
+const SEARCH_MS = 260;
+const GROUND_SAMPLE_MS = 145;
+const REPEATED_CONTACT_MS = 480;
+const AMBIGUOUS_CONTACT_MS = 200;
+const COINCIDENT_CONTACT_MS = 45;
+// Resolve the approach and settling around a candidate on multiple source
+// observations. At sparser sampling missed contacts can look like slow steps.
+const MAX_TYPICAL_SAMPLE_MS = 60;
+const MAX_CANDIDATE_SAMPLE_MS = 120;
+
+function timestampOf(frame) {
+  return frame?.mpTimestamp ?? frame?.timestamp;
+}
+
+function visible(point) {
+  return Number.isFinite(point?.x) && Number.isFinite(point?.y) &&
+    (point.visibility ?? 1) >= 0.5 && (point.presence ?? 1) >= 0.5;
+}
+
+function visibleInImage(point) {
+  return visible(point) && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
+}
+
+export function isVideoContactObservation(frame) {
+  return Number.isFinite(timestampOf(frame)) && frame.contactUsable !== false &&
+    frame.observation?.contactUsable !== false &&
+    CONTACT_POINTS.every(index => visibleInImage(frame.landmarks?.[index]));
+}
+
+function describeFoot(image, world, { ankle, heel }) {
+  const h = image[heel];
+  const a = image[ankle];
+  return {
+    x: (2 * h.x + a.x) / 3,
+    y: (4 * h.y + a.y) / 5,
+    depth: visible(world?.[heel]) && Number.isFinite(world[heel].z) ? world[heel].z : null
+  };
+}
+
+function collectSegments(frames, aspect) {
+  const segments = [];
+  let samples = [];
+  for (const frame of frames) {
+    const time = timestampOf(frame);
+    const previous = samples.at(-1)?.time;
+    const observed = isVideoContactObservation(frame);
+    if (observed && time === previous) continue;
+    if (!observed || time < previous || time - previous > MAX_OBSERVATION_GAP_MS) {
+      if (samples.length) segments.push(samples);
+      samples = [];
+    }
+    if (!observed) continue;
+
+    const image = frame.landmarks;
+    const [lh, rh, ls, rs] = TORSO_POINTS.map(index => image[index]);
+    const hipX = (lh.x + rh.x) * aspect / 2;
+    const torsoSize = Math.hypot((ls.x + rs.x) * aspect / 2 - hipX, (lh.y + rh.y - ls.y - rs.y) / 2);
+    if (torsoSize < 0.01) {
+      if (samples.length) segments.push(samples);
+      samples = [];
+      continue;
+    }
+    samples.push({
+      time, hipX, torsoSize, reliability: frame.reliability,
+      left: describeFoot(image, frame.worldLandmarks, FOOT_POINTS.left),
+      right: describeFoot(image, frame.worldLandmarks, FOOT_POINTS.right)
+    });
+  }
+  if (samples.length) segments.push(samples);
+  return segments;
+}
+
+function median(values) {
+  const sorted = values.slice().sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return (sorted[middle] + sorted[Math.ceil(sorted.length / 2) - 1]) / 2;
+}
+
+function netMotion(samples, property) {
+  const count = Math.min(5, Math.floor(samples.length / 3));
+  return median(samples.slice(-count).map(sample => sample[property])) -
+    median(samples.slice(0, count).map(sample => sample[property]));
+}
+
+function suppressNearbyCandidates(candidates) {
+  const strongestFirst = candidates.slice().sort((a, b) => b.strength - a.strength);
+  const kept = [];
+  for (const candidate of strongestFirst) {
+    const ambiguous = candidates.some(other => candidate.type !== other.type &&
+      Math.abs(candidate.timestamp - other.timestamp) < COINCIDENT_CONTACT_MS &&
+      other.strength >= 0.9 * candidate.strength);
+    if (ambiguous) continue;
+    if (kept.some(other => Math.abs(candidate.timestamp - other.timestamp) <
+      (candidate.type === other.type ? REPEATED_CONTACT_MS : AMBIGUOUS_CONTACT_MS))) continue;
+    kept.push(candidate);
+  }
+  return kept.sort((a, b) => a.timestamp - b.timestamp).map(({ type, timestamp }) => ({ type, timestamp }));
+}
+
+function closestFoot(sample, foot, aspect) {
+  const distance = peer => Math.abs(peer.x - foot.x) * aspect + Math.abs(peer.y - foot.y);
+  return distance(sample.left) <= distance(sample.right) ? sample.left : sample.right;
+}
+
+function learnProjectedGround(samples, aspect, bodySize, nearSide) {
+  if (!SIDES.includes(nearSide)) return null;
+  const stationary = [];
+  for (let i = 1; i < samples.length - 1; i++) {
+    const sample = samples[i];
+    const before = samples[i - 1];
+    const after = samples[i + 1];
+    for (const side of SIDES) {
+      const foot = sample[side];
+      const stationaryIn = other => {
+        const matched = closestFoot(other, foot, aspect);
+        const allowance = Math.abs(other.time - sample.time) * bodySize / 33;
+        return Math.abs(matched.x - foot.x) * aspect <= 0.09 * allowance &&
+          Math.abs(matched.y - foot.y) <= 0.065 * bodySize;
+      };
+      if (stationaryIn(before) && stationaryIn(after)) stationary.push({ ...foot, side });
+    }
+  }
+  if (stationary.length < 12) return null;
+  const ordered = stationary.sort((a, b) => a.x - b.x);
+  const count = Math.floor(ordered.length / 3);
+  const first = ordered.slice(0, count);
+  const last = ordered.slice(-count);
+  const dx = median(last.map(foot => foot.x)) - median(first.map(foot => foot.x));
+  if (dx * aspect < 0.30 * bodySize) return null;
+  const slope = (median(last.map(foot => foot.y)) - median(first.map(foot => foot.y))) / dx;
+  const residual = foot => foot.y - slope * foot.x;
+  const levels = stationary.map(residual).sort((a, b) => a - b);
+  let upper = levels.slice(0, Math.floor(levels.length / 2));
+  let lower = levels.slice(upper.length);
+  let cut;
+  for (let i = 0; i < 4; i++) {
+    if (upper.length < 4 || lower.length < 4) return null;
+    cut = (median(upper) + median(lower)) / 2;
+    upper = levels.filter(value => value < cut);
+    lower = levels.filter(value => value >= cut);
+  }
+  if (upper.length < 4 || lower.length < 4) return null;
+  const separation = median(lower) - median(upper);
+  if (separation < 0.045 * bodySize) return null;
+
+  // Require the camera setting to agree with a majority of near-side poses
+  // in stationary-looking frames before using it to correct anatomy.
+  const labeledNear = stationary.filter(foot => foot.side === nearSide);
+  if (labeledNear.length < 4 || labeledNear.filter(foot => residual(foot) >= cut).length / labeledNear.length < 0.60) {
+    return null;
+  }
+  return { residual, cut, separation, nearSide };
+}
+
+function supportSide(samples, i, aspect, bodySize, labeledSide, ground) {
+  const sample = samples[i];
+  const foot = sample[labeledSide];
+  const levels = [];
+  const follow = [];
+  let supportedIdentity = false;
+  for (let j = i; j < samples.length && samples[j].time - sample.time <= GROUND_SAMPLE_MS; j++) {
+    const match = closestFoot(samples[j], foot, aspect);
+    const displacement = Math.abs(match.x - foot.x) * aspect / bodySize;
+    if (displacement <= 0.13) levels.push(ground.residual(match));
+    if (displacement <= 0.24) {
+      follow.push(ground.residual(match));
+      if (match === samples[j][labeledSide] &&
+          samples[j].reliability?.[labeledSide] === true &&
+          samples[j].reliability.orientation === 'original') supportedIdentity = true;
+    }
+  }
+  const hasTrackedSide = sample.reliability?.[labeledSide] === true;
+  if (levels.length < 2 && (!hasTrackedSide || follow.length < 2)) return null;
+  const level = median(levels.length >= 2 ? levels : follow);
+  const laneDistance = Math.abs(level - ground.cut) / ground.separation;
+  // The projected tracks can overlap. Prefer the trajectory's observed side
+  // near their boundary only if it also agrees with an unremapped observation.
+  if (hasTrackedSide && supportedIdentity && laneDistance < 0.30) return labeledSide;
+  if (laneDistance < 0.08) return null;
+  if (level >= ground.cut) return ground.nearSide;
+  return ground.nearSide === 'left' ? 'right' : 'left';
+}
+
+function peakCandidates(samples, signal) {
+  const candidates = [];
+  for (let i = 1; i < samples.length - 1; i++) {
+    const current = signal[i];
+    const time = samples[i].time;
+    if (current < 0.16 || current <= signal[i - 1] || current < signal[i + 1] ||
+        time - samples[i - 1].time > MAX_CANDIDATE_SAMPLE_MS ||
+        samples[i + 1].time - time > MAX_CANDIDATE_SAMPLE_MS) continue;
+    let rise = 0;
+    let fall = 0;
+    for (let j = i - 1; j >= 0 && time - samples[j].time <= SEARCH_MS; j--) {
+      rise = Math.max(rise, current - signal[j]);
+    }
+    for (let j = i + 1; j < samples.length && samples[j].time - time <= SEARCH_MS; j++) {
+      fall = Math.max(fall, current - signal[j]);
+    }
+    if (Math.min(rise, fall) >= 0.16) candidates.push({ i, strength: current + Math.min(rise, fall) });
+  }
+  return candidates;
+}
+
+function sagittalCandidates(samples, aspect, bodySize, cameraNearSide) {
+  // A stationary camera needs visible, consistent lateral progression to tell
+  // front from back. Keep uncertain in-place or panning clips editable by hand.
+  const displacement = netMotion(samples, 'hipX');
+  if (Math.abs(displacement) < 0.30 * bodySize) return [];
+  const direction = Math.sign(displacement);
+  const lead = samples.map(sample => Object.fromEntries(SIDES.map(side => [
+    side, direction * (sample[side].x * aspect - sample.hipX) / sample.torsoSize
+  ])));
+  // Heel progression relative to the pelvis adapts the established kinematic
+  // extremum method (Zeni et al., DOI: 10.1016/j.gaitpost.2007.07.007).
+  const ground = learnProjectedGround(samples, aspect, bodySize, cameraNearSide);
+  if (ground) {
+    const leaders = lead.map(pair => pair.left >= pair.right ? 'left' : 'right');
+    const signal = lead.map((pair, i) => pair[leaders[i]]);
+    return peakCandidates(samples, signal).flatMap(({ i, strength }) => {
+      const sample = samples[i];
+      if (Math.abs(sample.left.y - sample.right.y) > 0.40 * sample.torsoSize) return [];
+      const side = supportSide(samples, i, aspect, bodySize, leaders[i], ground);
+      return side ? [{ type: `${side}_heel_strike`, timestamp: sample.time, strength }] : [];
+    });
+  }
+
+  return SIDES.flatMap(side => {
+    const opposite = side === 'left' ? 'right' : 'left';
+    const signal = lead.map(pair => pair[side]);
+    return peakCandidates(samples, signal).flatMap(({ i, strength }) => {
+      const sample = samples[i];
+      if (sample.reliability?.[side] === false || signal[i] - lead[i][opposite] < 0.08 ||
+          Math.abs(sample[side].y - sample[opposite].y) > 0.40 * sample.torsoSize) return [];
+      return [{ type: `${side}_heel_strike`, timestamp: sample.time, strength }];
+    });
+  });
+}
+
+function supportCandidate(samples, signal, start, end, direction, side) {
+  if (end - start < 2) return null;
+  let peakIndex = start;
+  for (let i = start + 1; i <= end; i++) {
+    if (signal[i] > signal[peakIndex]) peakIndex = i;
+  }
+  const peak = signal[peakIndex];
+  if (peak < 0.14 || signal[start] > 0.6 * peak) return null;
+
+  // In front view, a growing heel separation shows load transfer earlier than
+  // the later maximum during single support. Use the rising half of that lobe.
+  const target = 0.45 * peak;
+  let candidateIndex = start;
+  while (signal[candidateIndex] < target) candidateIndex++;
+  if (candidateIndex === start || samples[peakIndex].time - samples[start].time < 65 ||
+      samples[candidateIndex].time - samples[candidateIndex - 1].time > MAX_CANDIDATE_SAMPLE_MS) return null;
+  if (candidateIndex - 1 > start && target - signal[candidateIndex - 1] < signal[candidateIndex] - target) {
+    candidateIndex--;
+  }
+
+  const opposite = side === 'left' ? 'right' : 'left';
+  const candidate = samples[candidateIndex];
+  const before = samples[start];
+  const after = samples[peakIndex];
+  const advance = direction * (after[side].y - before[side].y) / candidate.torsoSize;
+  if (advance < 0.025) return null;
+  const depth = Number.isFinite(after[opposite].depth) && Number.isFinite(after[side].depth)
+    ? direction * (after[opposite].depth - after[side].depth) : null;
+  if (Number.isFinite(depth) && depth < -0.04) return null;
+  if (direction < 0 && !(depth > 0.04)) return null;
+
+  return { type: `${side}_heel_strike`, timestamp: candidate.time, strength: peak };
+}
+
+function frontalCandidates(samples, bodySize) {
+  // Apparent torso scale supplies the direction of travel along the optical
+  // axis. Without measurable approach/recession, projected heel Y cannot
+  // reliably separate the leading foot from the foot lifted in swing.
+  const scaleChange = netMotion(samples, 'torsoSize');
+  if (Math.abs(scaleChange) < 0.075 * bodySize) return [];
+  const direction = Math.sign(scaleChange);
+  const separation = samples.map(sample => direction * (sample.left.y - sample.right.y) / sample.torsoSize);
+  const candidates = [];
+  for (const side of SIDES) {
+    const sign = side === 'left' ? 1 : -1;
+    const signal = separation.map(value => value * sign);
+    let start = 0;
+    for (let i = 1; i <= samples.length; i++) {
+      if (i < samples.length && signal[i] >= -0.02) continue;
+      const candidate = supportCandidate(samples, signal, start, i - 1, direction, side);
+      if (candidate) candidates.push(candidate);
+      start = i + 1;
+    }
+  }
+  return candidates;
+}
+
+/**
+ * Estimate initial-contact candidates from a completed video. All output times
+ * are existing sample times in milliseconds. Missing observations, occlusion
+ * and interruptions end each run; no phase or timestamp is filled in.
+ */
+export function detectVideoContacts(frames = [], {
+  plane, canvasWidth, canvasHeight, cameraNearSide, sourceFps
+} = {}) {
+  if (plane !== 'frontal' && plane !== 'sagittal') return [];
+  if (Number.isFinite(sourceFps) && sourceFps > 0 && 1000 / sourceFps > MAX_TYPICAL_SAMPLE_MS) return [];
+  const hasCanvasSize = [canvasWidth, canvasHeight].every(value => Number.isFinite(value) && value > 0);
+  const aspect = hasCanvasSize ? canvasWidth / canvasHeight : 1;
+  return collectSegments(frames, aspect).flatMap(samples => {
+    if (samples.length < 5) return [];
+    const sampleIntervals = samples.slice(1).map((sample, i) => sample.time - samples[i].time);
+    if (median(sampleIntervals) > MAX_TYPICAL_SAMPLE_MS) return [];
+    const bodySize = median(samples.map(sample => sample.torsoSize));
+    const candidates = plane === 'sagittal'
+      ? sagittalCandidates(samples, aspect, bodySize, cameraNearSide) : frontalCandidates(samples, bodySize);
+    return suppressNearbyCandidates(candidates);
+  });
+}

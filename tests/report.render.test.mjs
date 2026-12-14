@@ -71,8 +71,8 @@ test('buildReportHtml renders common header and quality summary fields', () => {
   assert.match(html, /左接地 → 右接地<\/th><td>0\.490 秒（3 区間）/);
   assert.match(html, /右接地 → 左接地<\/th><td>0\.510 秒（2 区間）/);
   assert.doesNotMatch(html, /歩数: 6歩/);
-  // 前額面では関節角度詳細テーブルと関節角度比較グラフを表示しない
-  assert.ok(!html.includes('関節角度詳細'), '前額面レポートに関節角度詳細テーブルが含まれてはならない');
+  // 前額面では角度の詳細テーブルと関節角度比較グラフを表示しない
+  assert.ok(!html.includes('角度の詳細'), '前額面レポートに角度の詳細テーブルが含まれてはならない');
   assert.ok(!html.includes('report-knee-chart'), '前額面レポートにkneeチャートが含まれてはならない');
 });
 
@@ -123,11 +123,11 @@ test('buildReportHtml renders 未計測 for unavailable metrics', () => {
   });
 
   assert.ok(html.includes('未計測'));
-  // 矢状面では関節角度詳細テーブルを表示する
-  assert.ok(html.includes('関節角度詳細'), '矢状面レポートに関節角度詳細テーブルが含まれる必要がある');
+  // 矢状面では角度の詳細テーブルを表示する
+  assert.ok(html.includes('角度の詳細'), '矢状面レポートに角度の詳細テーブルが含まれる必要がある');
   // 矢状面では関節角度グラフセクション（棒グラフcanvas）を表示する
   assert.ok(html.includes('report-knee-chart'), '矢状面レポートに膝関節グラフcanvasが含まれる必要がある');
-  assert.ok(html.includes('report-hip-chart'), '矢状面レポートに股関節グラフcanvasが含まれる必要がある');
+  assert.ok(html.includes('report-hip-chart'), '矢状面レポートに体幹–大腿角グラフcanvasが含まれる必要がある');
 });
 
 test('buildPdfImageLayout creates multipage placements for tall canvases', () => {

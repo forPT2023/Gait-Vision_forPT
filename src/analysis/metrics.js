@@ -56,6 +56,50 @@ export function calcJointAngles(worldLandmarks, imageLandmarks) {
   };
 }
 
+export function calcImagePlaneAngles(landmarks, { width, height, plane, reliability }) {
+  const point = index => {
+    const value = landmarks?.[index];
+    if (!visible(value) || value.x < 0 || value.x > 1 || value.y < 0 || value.y > 1) return null;
+    return { x: value.x * width, y: value.y * height, z: 0 };
+  };
+
+  if (plane === 'sagittal') {
+    const side = (name, indices) => {
+      if (reliability?.[name] === false) return { hip: null, knee: null, ankle: null };
+      const [shoulder, hip, knee, ankle, toe] = indices.map(point);
+      const kneeInner = calcAngle3D(hip, knee, ankle);
+      return {
+        hip: calcAngle3D(shoulder, hip, knee),
+        knee: kneeInner === null ? null : 180 - kneeInner,
+        ankle: calcAngle3D(knee, ankle, toe)
+      };
+    };
+    const left = side('left', [LM.LEFT_SHOULDER, LM.LEFT_HIP, LM.LEFT_KNEE, LM.LEFT_ANKLE, LM.LEFT_FOOT_INDEX]);
+    const right = side('right', [LM.RIGHT_SHOULDER, LM.RIGHT_HIP, LM.RIGHT_KNEE, LM.RIGHT_ANKLE, LM.RIGHT_FOOT_INDEX]);
+    return {
+      angles: {
+        leftHip: left.hip, leftKnee: left.knee, leftAnkle: left.ankle,
+        rightHip: right.hip, rightKnee: right.knee, rightAnkle: right.ankle
+      },
+      trunk: null, pelvis: null
+    };
+  }
+
+  const [ls, rs, lh, rh] = TRUNK_POINTS.map(point);
+  const hipsVisible = lh && rh;
+  const pelvis = hipsVisible && Math.abs(lh.x - rh.x) >= 1
+    ? Math.abs(degreesFromAxes(lh.y - rh.y, lh.x - rh.x)) : null;
+  if (!hipsVisible || !ls || !rs) return { angles: null, trunk: null, pelvis };
+  const dx = (ls.x + rs.x - lh.x - rh.x) / 2;
+  const dy = (ls.y + rs.y - lh.y - rh.y) / 2;
+  const trunk = Math.abs(dy) >= 1 ? degreesFromAxes(dx, dy) : null;
+  return { angles: null, trunk, pelvis };
+}
+
+function degreesFromAxes(offset, axisLength) {
+  return Math.atan2(Math.abs(offset), Math.abs(axisLength)) * 180 / Math.PI;
+}
+
 export function calcTrunkAngle(worldLandmarks, plane = 'frontal', imageLandmarks) {
   if (!usableLandmarks(worldLandmarks, imageLandmarks, TRUNK_POINTS)) return null;
 
