@@ -149,6 +149,16 @@
     body[data-device-mode="phone"] #canvas-container { min-height: 260px; flex: 0 0 auto; }
     body[data-device-mode="phone"] #charts-container { overflow: visible; display: block; }
     body[data-device-mode="phone"] .chart-wrapper { min-width: 0; margin-bottom: 0.75rem; }
+    @media (pointer: coarse) {
+      /* Keep iOS Safari from magnifying the page when these fields receive focus. */
+      #capture-setup input[type="number"], #capture-setup select {
+        width: 100%;
+        font-size: max(16px, 1rem);
+      }
+      #capture-setup .workflow-grid {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
+      }
+    }
     @media (max-width: 640px) and (orientation: portrait) {
       header h1 { font-size: 1.05rem !important; }
       #canvas-container { flex-basis: min(84dvh, 76%); min-height: min(84dvh, 660px); }
@@ -239,7 +249,10 @@
     #report-modal-content h2 { color: #0f172a; font-size: 1.25rem; margin-top: 1.5rem; margin-bottom: 0.75rem; }
     #report-modal-content hr { margin: 1rem 0; border: 1px solid #cbd5e1; }
     #report-modal-content .button-group { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2rem; }
-    #report-modal-content .button-group button { flex: 1 0 6rem; padding: 0.75rem 0.5rem; border-radius: 0.5rem; border: none; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    #report-modal-content .button-group :is(button, a) { flex: 1 0 6rem; padding: 0.75rem 0.5rem; border-radius: 0.5rem; border: none; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    #report-modal-content .button-group a { text-align: center; text-decoration: none; }
+    #report-modal-content .button-group a[hidden], #report-pdf-status:empty { display: none; }
+    #report-pdf-status { display: block; margin-top: 0.75rem; color: #334155; }
     #report-modal-content .btn-print { background: #3b82f6; color: white; }
     #report-modal-content .btn-print:hover { background: #2563eb; }
     #report-modal-content .btn-close { background: #64748b; color: white; }
@@ -651,8 +664,10 @@
       <div class="button-group">
         <button class="btn-print" id="btn-report-print">🖨️ 印刷</button>
         <button class="btn-print" id="btn-report-pdf">💾 PDF保存</button>
+        <a class="btn-print" id="btn-report-pdf-preview" target="_blank" rel="noopener noreferrer" hidden>別タブでPDFを開く</a>
         <button class="btn-close" id="btn-report-close">✕ 閉じる</button>
       </div>
+      <output id="report-pdf-status" role="status"></output>
     </div>
   </div>
 
@@ -712,7 +727,7 @@
     import { createCaptureSetup, createHistoryPanel, createResultReview } from './src/ui/workflow.js';
     import { createInitialAnalysisState, createStartedAnalysisState } from './src/app/state.js';
     import { buildReportHtml } from './src/report/render.js';
-    import { addReportPagesToPdf } from './src/report/pdf.js';
+    import { addReportPagesToPdf, createPdfShareFile, sharePdfFile, usesIOSPdfSave } from './src/report/pdf.js';
     import { createReportSummary } from './src/report/summary.js';
     import { APP_VERSION_LABEL, buildSessionId } from './src/config/app.js';
     import { createChartController } from './src/ui/charts.js';
@@ -739,7 +754,7 @@
     import { buildExportFrames, createSourceFrameRateSampler, drawVideoInRealTime, normalizeVideoRange, seekDecodedVideoFrame, withVideoDeadline } from './src/video/export.js';
 
     // ── VERSION TAG (for cache-busting verification) ──────────────────────────────
-    console.log('[Gait-Vision] v3.10.75 loaded — gait quality, step timing and knee cycles');
+    console.log('[Gait-Vision] v3.10.76 loaded — Safari PDF sharing and time inputs');
 
     // ── DEBUG LOG PANEL (スマホ Safari 診断用) ────────────────────────────────────
     // sessionStorage にログを永続化することで、画面がリセットされた後でも読み出せる。
@@ -2018,6 +2033,7 @@
       setReportHtml({ documentRef: document, reportHTML: '' });
       clearPrintedReport({ documentRef: document });
       reportSession = null;
+      clearPreparedReportPdf();
       currentSession = null;
       completedResult = null;
       analysisData = [];
@@ -2382,6 +2398,7 @@
           ? Math.floor(selectedRange.startSec * 1000 + mpTimestampOffset)
           : getCurrentMediaPipeTimestamp();
         completedResult = null;
+        clearPreparedReportPdf();
         resultReview.close();
         saveState = '';
         currentSession = makeSessionContext({
@@ -3817,34 +3834,97 @@
     let reportSession = null;
     const reportCharts = [];
     let isSavingPdf = false;
+    let preparedReportPdf = null;
+    const useIOSPdfSave = usesIOSPdfSave(navigator);
+
+    function showReportPdfStatus(message) {
+      workflowEl('report-pdf-status').textContent = message;
+    }
+
+    function syncReportPdfControls() {
+      const button = workflowEl('btn-report-pdf');
+      const preview = workflowEl('btn-report-pdf-preview');
+      button.disabled = isSavingPdf;
+      button.hidden = Boolean(preparedReportPdf?.previewUrl);
+      button.textContent = isSavingPdf
+        ? (preparedReportPdf ? '共有を準備中…' : 'PDFを作成中…')
+        : preparedReportPdf?.shareFile ? 'PDFを共有・保存' : '💾 PDF保存';
+      preview.hidden = !preparedReportPdf?.previewUrl;
+      if (preview.hidden) preview.removeAttribute('href');
+      else preview.href = preparedReportPdf.previewUrl;
+    }
+
+    function clearPreparedReportPdf() {
+      if (preparedReportPdf?.previewUrl) URL.revokeObjectURL(preparedReportPdf.previewUrl);
+      preparedReportPdf = null;
+      showReportPdfStatus('');
+      syncReportPdfControls();
+    }
+
+    function offerPdfInNewTab() {
+      // Explicit navigation to a separate tab keeps the report and its analysis in this one.
+      preparedReportPdf.previewUrl = URL.createObjectURL(preparedReportPdf.blob);
+      preparedReportPdf.shareFile = null;
+      showReportPdfStatus('「別タブでPDFを開く」を選び、開いた画面から保存してください。解析結果はこのタブに残ります。');
+    }
 
     async function exportReportToPDF() {
       if (!reportSession || isSavingPdf) return;
-      isSavingPdf = true;
-      syncWorkflowUi();
       const result = reportSession;
-      const button = workflowEl('btn-report-pdf');
-      button.disabled = true;
+      const summary = result.summary;
+      if (preparedReportPdf && preparedReportPdf.summary !== summary) clearPreparedReportPdf();
+      isSavingPdf = true;
+      syncReportPdfControls();
+      syncWorkflowUi();
       try {
+        if (preparedReportPdf?.shareFile) {
+          showReportPdfStatus('共有画面で「ファイルに保存」などを選んでください。');
+          const outcome = await sharePdfFile({ file: preparedReportPdf.shareFile });
+          if (outcome === 'shared') showReportPdfStatus('共有画面の操作が完了しました。');
+          else if (outcome === 'cancelled') showReportPdfStatus('共有をキャンセルしました。PDFを共有・保存し直せます。');
+          else offerPdfInNewTab();
+          return;
+        }
+        if (preparedReportPdf) return;
+
         const { jsPDF } = window.jspdf ?? {};
         if (!jsPDF || typeof window.html2canvas !== 'function') {
           throw new Error('PDF保存用ライブラリを読み込めませんでした。接続を確認してください。');
         }
-        showNotification('PDFを作成中…', 'info');
+        showReportPdfStatus('PDFを作成中…');
         const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
         await addReportPagesToPdf({
           pdf, documentRef: document,
           title: workflowEl('report-title').textContent,
-          reportHTML: buildReportHtml(result.summary),
+          reportHTML: buildReportHtml(summary),
           renderCharts: (container, charts) => renderReportCharts(result, { container, charts, paper: true }),
           capture: window.html2canvas
         });
-        pdf.save(buildPdfReportFilename({ patientId: result.context.patientId, date: new Date(result.context.timestamp) }));
-        showNotification('PDF保存完了', 'success');
+        if (reportSession !== result || result.summary !== summary) return;
+
+        const filename = buildPdfReportFilename({ patientId: result.context.patientId, date: new Date(result.context.timestamp) });
+        if (useIOSPdfSave) {
+          const blob = pdf.output('blob');
+          const shareFile = createPdfShareFile({ blob, filename });
+          preparedReportPdf = { blob, shareFile, summary };
+          if (shareFile) {
+            showReportPdfStatus('PDFを用意しました。「PDFを共有・保存」をタップし、共有画面で「ファイルに保存」などを選んでください。');
+          } else {
+            offerPdfInNewTab();
+          }
+        } else {
+          pdf.save(filename);
+          showReportPdfStatus('PDFのダウンロードを開始しました。');
+        }
       } catch (error) {
         console.error('[PDF] Export failed:', error);
-        showNotification(error.message || 'PDFを保存できませんでした。', 'error');
-      } finally { isSavingPdf = false; button.disabled = false; syncWorkflowUi(); }
+        clearPreparedReportPdf();
+        showReportPdfStatus(error.message || 'PDFを保存できませんでした。');
+      } finally {
+        isSavingPdf = false;
+        syncReportPdfControls();
+        syncWorkflowUi();
+      }
     }
 
     function renderReportCharts(result, { container = workflowEl('report-preview'), charts = reportCharts, paper = false } = {}) {
@@ -3923,6 +4003,7 @@
     function generateReport() {
       if (!completedResult || isAnalyzing) return;
       reportSession = completedResult;
+      if (preparedReportPdf?.summary !== reportSession.summary) clearPreparedReportPdf();
       while (reportCharts.length) reportCharts.pop().destroy();
       setReportHtml({ documentRef: document, reportHTML: buildReportHtml(reportSession.summary) });
       openReportModal({ documentRef: document });

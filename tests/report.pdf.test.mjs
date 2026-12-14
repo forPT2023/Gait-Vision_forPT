@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { layoutReportPages } from '../src/report/pdf.js';
+import { createPdfShareFile, layoutReportPages, sharePdfFile, usesIOSPdfSave } from '../src/report/pdf.js';
 
 test('paper pagination keeps sagittal chart and table sections together', () => {
   assert.deepEqual(layoutReportPages({
@@ -29,4 +29,38 @@ test('height and break rounding neither omits nor duplicates source rows', () =>
 test('layout rejects report width or height with no printable rows', () => {
   assert.throws(() => layoutReportPages({ height: 0, usableHeight: 1046 }), /ページサイズ/);
   assert.throws(() => layoutReportPages({ height: 1200, usableHeight: .3 }), /表示領域/);
+});
+
+test('PDF share mode includes iPad desktop user agents without requiring the sharing API', () => {
+  assert.equal(usesIOSPdfSave({ userAgent: 'iPhone Safari' }), true);
+  assert.equal(usesIOSPdfSave({ userAgent: 'Macintosh', platform: 'MacIntel', maxTouchPoints: 5 }), true);
+  assert.equal(usesIOSPdfSave({ userAgent: 'Macintosh', platform: 'MacIntel', maxTouchPoints: 0 }), false);
+  assert.equal(usesIOSPdfSave({ userAgent: 'Android' }), false);
+});
+
+test('PDF sharing offers a named PDF File and calls native share from the second action', async () => {
+  const blob = new Blob(['%PDF-1.3'], { type: 'application/pdf' });
+  let shared;
+  const navigatorRef = {
+    canShare({ files }) { return files[0].type === 'application/pdf'; },
+    share(payload) { shared = payload; return Promise.resolve(); }
+  };
+  const file = createPdfShareFile({ blob, filename: 'gait_report_TEST.pdf', navigatorRef });
+  assert.equal(shared, undefined);
+  assert.equal(await file.text(), '%PDF-1.3');
+  const completion = sharePdfFile({ file, navigatorRef });
+  assert.deepEqual(shared, { title: 'gait_report_TEST.pdf', files: [file] });
+  assert.equal(await completion, 'shared');
+});
+
+test('cancelling a share keeps the same PDF available while an unsupported share can offer the separate tab', async () => {
+  const blob = new Blob(['%PDF-1.3']);
+  const file = new File([blob], 'test.pdf', { type: 'application/pdf' });
+  const rejected = name => ({ share: () => Promise.reject(new DOMException('sharing rejected', name)) });
+  assert.equal(await sharePdfFile({ file, navigatorRef: rejected('AbortError') }), 'cancelled');
+  assert.equal(await sharePdfFile({ file, navigatorRef: rejected('NotAllowedError') }), 'unavailable');
+  assert.equal(createPdfShareFile({ blob, filename: file.name, navigatorRef: {
+    share() {}, canShare: () => false
+  } }), null);
+  assert.equal(createPdfShareFile({ blob, filename: file.name, navigatorRef: {} }), null);
 });

@@ -101,3 +101,31 @@ export async function addReportPagesToPdf({ pdf, documentRef, title, reportHTML,
     paper.remove();
   }
 }
+
+export function usesIOSPdfSave(navigatorRef = globalThis.navigator) {
+  return /iPhone|iPad|iPod/i.test(navigatorRef?.userAgent ?? '') ||
+    (navigatorRef?.platform === 'MacIntel' && navigatorRef?.maxTouchPoints > 1);
+}
+
+export function createPdfShareFile({ blob, filename, navigatorRef = globalThis.navigator }) {
+  if (typeof navigatorRef?.share !== 'function' || typeof navigatorRef.canShare !== 'function' ||
+      typeof globalThis.File !== 'function') return null;
+  const file = new File([blob], filename, { type: 'application/pdf' });
+  try {
+    return navigatorRef.canShare({ files: [file] }) ? file : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function sharePdfFile({ file, navigatorRef = globalThis.navigator }) {
+  try {
+    // Invoke synchronously from the share button. PDF rendering takes a separate tap
+    // because Web Share needs a fresh user gesture.
+    await navigatorRef.share({ files: [file], title: file.name });
+    return 'shared';
+  } catch (error) {
+    if (error?.name === 'AbortError') return 'cancelled';
+    return 'unavailable';
+  }
+}
