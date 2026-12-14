@@ -1,11 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { APP_SEMVER, APP_VERSION_LABEL, buildSessionId } from '../src/config/app.js';
 
 test('app version constants stay aligned', () => {
-  assert.equal(APP_SEMVER, '3.10.79');
-  assert.equal(APP_VERSION_LABEL, 'Gait VISION forPT v3.10.79');
+  assert.equal(APP_SEMVER, '3.10.80');
+  assert.equal(APP_VERSION_LABEL, 'Gait VISION forPT v3.10.80');
+});
+
+test('the HTML imports the contact detector and version label from release-specific URLs', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const module of ['analysis/videoContacts.js', 'config/app.js']) {
+    assert.ok(html.includes(`from './src/${module}?v=${APP_SEMVER}';`));
+    assert.ok(!html.includes(`from './src/${module}';`));
+  }
 });
 
 test('buildSessionId composes a stable session identifier from patient and timestamp', () => {
