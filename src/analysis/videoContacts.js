@@ -127,7 +127,12 @@ function learnProjectedGround(samples, aspect, bodySize, nearSide) {
         return Math.abs(matched.x - foot.x) * aspect <= 0.09 * allowance &&
           Math.abs(matched.y - foot.y) <= 0.065 * bodySize;
       };
-      if (stationaryIn(before) && stationaryIn(after)) stationary.push({ ...foot, side });
+      if (stationaryIn(before) && stationaryIn(after)) {
+        const reliability = sample.reliability;
+        const original = !reliability ||
+          (reliability.orientation === 'original' && reliability[side] === true);
+        stationary.push({ ...foot, side, original });
+      }
     }
   }
   if (stationary.length < 12) return null;
@@ -153,13 +158,20 @@ function learnProjectedGround(samples, aspect, bodySize, nearSide) {
   const separation = median(lower) - median(upper);
   if (separation < 0.045 * bodySize) return null;
 
-  // Require the camera setting to agree with a majority of near-side poses
-  // in stationary-looking frames before using it to correct anatomy.
-  const labeledNear = stationary.filter(foot => foot.side === nearSide);
-  if (labeledNear.length < 4 || labeledNear.filter(foot => residual(foot) >= cut).length / labeledNear.length < 0.60) {
-    return null;
+  // Calibrate the lane identities from unremapped limbs. Counting the same
+  // assignments that the lanes are meant to check can hide a tracking swap.
+  // Both lanes need evidence from separate planting locations.
+  const matchesLane = (side, isLower) => {
+    const reliableFeet = stationary.filter(foot => foot.side === side && foot.original);
+    const agrees = reliableFeet.filter(foot => (residual(foot) >= cut) === isLower);
+    if (agrees.length < 4 || agrees.length / reliableFeet.length < 0.60) return false;
+    return (agrees.at(-1).x - agrees[0].x) * aspect >= 0.30 * bodySize;
+  };
+  const farSide = nearSide === 'left' ? 'right' : 'left';
+  if (matchesLane(nearSide, true) && matchesLane(farSide, false)) {
+    return { residual, cut, separation, nearSide };
   }
-  return { residual, cut, separation, nearSide };
+  return matchesLane(nearSide, false) && matchesLane(farSide, true) ? { cameraConflict: true } : null;
 }
 
 function supportSide(samples, i, aspect, bodySize, labeledSide, ground) {
@@ -167,38 +179,75 @@ function supportSide(samples, i, aspect, bodySize, labeledSide, ground) {
   const foot = sample[labeledSide];
   const levels = [];
   const follow = [];
-  let supportedIdentity = false;
-  for (let j = i; j < samples.length && samples[j].time - sample.time <= GROUND_SAMPLE_MS; j++) {
-    const match = closestFoot(samples[j], foot, aspect);
+  const settled = [];
+  let originalObservations = 0;
+  let lastSettledTime = sample.time;
+  let lastSettledFoot = foot;
+  const hasTrackedSide = sample.reliability?.[labeledSide] === true;
+  for (let j = i; j < samples.length && samples[j].time - sample.time <= 2 * GROUND_SAMPLE_MS; j++) {
+    const current = samples[j];
+    const elapsed = current.time - sample.time;
+    const match = closestFoot(current, foot, aspect);
     const displacement = Math.abs(match.x - foot.x) * aspect / bodySize;
-    if (displacement <= 0.13) levels.push(ground.residual(match));
-    if (displacement <= 0.24) {
-      follow.push(ground.residual(match));
-      if (match === samples[j][labeledSide] &&
-          samples[j].reliability?.[labeledSide] === true &&
-          samples[j].reliability.orientation === 'original') supportedIdentity = true;
+    const level = ground.residual(match);
+    if (elapsed <= GROUND_SAMPLE_MS) {
+      if (displacement <= 0.13) levels.push(level);
+      if (displacement <= 0.24) {
+        follow.push(level);
+        if (match === current[labeledSide] && current.reliability?.[labeledSide] === true &&
+            current.reliability.orientation === 'original') originalObservations++;
+      }
+    }
+
+    // Confirm the same nearly stationary shoe while the sole settles. Stop
+    // using this continuation if too much movement or missing data breaks it.
+    const gap = current.time - lastSettledTime;
+    if (gap > GROUND_SAMPLE_MS / 2) {
+      if (elapsed > GROUND_SAMPLE_MS) break;
+      continue;
+    }
+    const continuation = closestFoot(current, lastSettledFoot, aspect);
+    if (Math.abs(continuation.x - foot.x) * aspect <= 0.24 * bodySize &&
+        Math.abs(continuation.x - lastSettledFoot.x) * aspect <= 0.09 * bodySize * (gap / 33) &&
+        Math.abs(continuation.y - lastSettledFoot.y) <= 0.14 * bodySize) {
+      if (elapsed > GROUND_SAMPLE_MS) settled.push(ground.residual(continuation));
+      lastSettledTime = current.time;
+      lastSettledFoot = continuation;
     }
   }
-  const hasTrackedSide = sample.reliability?.[labeledSide] === true;
   if (levels.length < 2 && (!hasTrackedSide || follow.length < 2)) return null;
   const level = median(levels.length >= 2 ? levels : follow);
-  const laneDistance = Math.abs(level - ground.cut) / ground.separation;
-  // The projected tracks can overlap. Prefer the trajectory's observed side
-  // near their boundary only if it also agrees with an unremapped observation.
-  if (hasTrackedSide && supportedIdentity && laneDistance < 0.30) return labeledSide;
-  if (laneDistance < 0.08) return null;
-  if (level >= ground.cut) return ground.nearSide;
+  let lane = (level - ground.cut) / ground.separation;
+  // A rolling shoe can briefly project between the two rails. Seek corroboration
+  // from unremapped anatomy or the later, still-continuous support position.
+  if (Math.abs(lane) < 0.30) {
+    if (hasTrackedSide && originalObservations >= 2) return labeledSide;
+    if (settled.length < 2) return null;
+    lane = (median(settled) - ground.cut) / ground.separation;
+    if (Math.abs(lane) < 0.30) return null;
+  }
+  if (lane >= 0) return ground.nearSide;
   return ground.nearSide === 'left' ? 'right' : 'left';
 }
 
+const SAGITTAL_POST_PEAK_MS = 55;
+
 function peakCandidates(samples, signal) {
   const candidates = [];
-  for (let i = 1; i < samples.length - 1; i++) {
+  for (let i = 1; i < samples.length - 2; i++) {
     const current = signal[i];
     const time = samples[i].time;
     if (current < 0.16 || current <= signal[i - 1] || current < signal[i + 1] ||
         time - samples[i - 1].time > MAX_CANDIDATE_SAMPLE_MS ||
         samples[i + 1].time - time > MAX_CANDIDATE_SAMPLE_MS) continue;
+
+    // Observe the initial retreat of the foot relative to the pelvis. A sole
+    // later frame near the end of a clip can make a swing peak look planted.
+    let afterIndex = i + 2;
+    while (afterIndex < samples.length && samples[afterIndex].time - time < SAGITTAL_POST_PEAK_MS) {
+      afterIndex++;
+    }
+    if (afterIndex === samples.length || samples[afterIndex].time - time > MAX_CANDIDATE_SAMPLE_MS) continue;
     let rise = 0;
     let fall = 0;
     for (let j = i - 1; j >= 0 && time - samples[j].time <= SEARCH_MS; j--) {
@@ -224,6 +273,7 @@ function sagittalCandidates(samples, aspect, bodySize, cameraNearSide) {
   // Heel progression relative to the pelvis adapts the established kinematic
   // extremum method (Zeni et al., DOI: 10.1016/j.gaitpost.2007.07.007).
   const ground = learnProjectedGround(samples, aspect, bodySize, cameraNearSide);
+  if (ground?.cameraConflict) return [];
   if (ground) {
     const leaders = lead.map(pair => pair.left >= pair.right ? 'left' : 'right');
     const signal = lead.map((pair, i) => pair[leaders[i]]);
@@ -247,6 +297,43 @@ function sagittalCandidates(samples, aspect, bodySize, cameraNearSide) {
   });
 }
 
+// A slowing foot near its projected support position provides an optical
+// contact cue. Use observations on both sides of that transition.
+const FRONTAL_MOTION_WINDOW_MS = 55;
+
+function plantedFootIndex(samples, signal, start, peakIndex, end, direction, side) {
+  // Separation defines a support phase and its approximate image position.
+  // A peak fraction would move the estimate when the opposite foot lifts or
+  // the final lobe is cut short.
+  const supportY = median(samples.slice(peakIndex, Math.min(peakIndex + 3, end + 1))
+    .map(sample => sample[side].y));
+  for (let i = start + 1; i <= peakIndex; i++) {
+    if (signal[i] < Math.max(0.03, 0.17 * signal[peakIndex])) continue;
+    const candidate = samples[i];
+    if (Math.abs(candidate[side].y - supportY) > 0.08 * candidate.torsoSize) continue;
+    let beforeIndex = i - 2;
+    while (beforeIndex >= 0 && candidate.time - samples[beforeIndex].time < FRONTAL_MOTION_WINDOW_MS) {
+      beforeIndex--;
+    }
+    let afterIndex = i + 2;
+    while (afterIndex <= end && samples[afterIndex].time - candidate.time < FRONTAL_MOTION_WINDOW_MS) {
+      afterIndex++;
+    }
+    const before = samples[beforeIndex];
+    const after = samples[afterIndex];
+    if (beforeIndex < 0 || afterIndex > end ||
+        candidate.time - before.time > MAX_CANDIDATE_SAMPLE_MS ||
+        after.time - candidate.time > MAX_CANDIDATE_SAMPLE_MS) continue;
+
+    const precedingRate = direction * (candidate[side].y - before[side].y) * 1000 /
+      ((candidate.time - before.time) * candidate.torsoSize);
+    const followingRate = Math.abs(after[side].y - candidate[side].y) * 1000 /
+      ((after.time - candidate.time) * candidate.torsoSize);
+    if (precedingRate - followingRate >= 0.25 && followingRate <= 0.6 * precedingRate) return i;
+  }
+  return null;
+}
+
 function supportCandidate(samples, signal, start, end, direction, side) {
   if (end - start < 2) return null;
   let peakIndex = start;
@@ -254,18 +341,10 @@ function supportCandidate(samples, signal, start, end, direction, side) {
     if (signal[i] > signal[peakIndex]) peakIndex = i;
   }
   const peak = signal[peakIndex];
-  if (peak < 0.14 || signal[start] > 0.6 * peak) return null;
+  if (peak < 0.12 || signal[start] > 0.6 * peak) return null;
 
-  // In front view, a growing heel separation shows load transfer earlier than
-  // the later maximum during single support. Use the rising half of that lobe.
-  const target = 0.45 * peak;
-  let candidateIndex = start;
-  while (signal[candidateIndex] < target) candidateIndex++;
-  if (candidateIndex === start || samples[peakIndex].time - samples[start].time < 65 ||
-      samples[candidateIndex].time - samples[candidateIndex - 1].time > MAX_CANDIDATE_SAMPLE_MS) return null;
-  if (candidateIndex - 1 > start && target - signal[candidateIndex - 1] < signal[candidateIndex] - target) {
-    candidateIndex--;
-  }
+  const candidateIndex = plantedFootIndex(samples, signal, start, peakIndex, end, direction, side);
+  if (candidateIndex === null) return null;
 
   const opposite = side === 'left' ? 'right' : 'left';
   const candidate = samples[candidateIndex];

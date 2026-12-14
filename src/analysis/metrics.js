@@ -56,7 +56,7 @@ export function calcJointAngles(worldLandmarks, imageLandmarks) {
   };
 }
 
-export function calcImagePlaneAngles(landmarks, { width, height, plane, reliability }) {
+export function calcImagePlaneAngles(landmarks, { width, height, plane, reliability, ankleOverrides }) {
   const point = index => {
     const value = landmarks?.[index];
     if (!visible(value) || value.x < 0 || value.x > 1 || value.y < 0 || value.y > 1) return null;
@@ -68,10 +68,14 @@ export function calcImagePlaneAngles(landmarks, { width, height, plane, reliabil
       if (reliability?.[name] === false) return { hip: null, knee: null, ankle: null };
       const [shoulder, hip, knee, ankle, toe] = indices.map(point);
       const kneeInner = calcAngle3D(hip, knee, ankle);
+      const refined = ankleOverrides?.[name];
+      const refinedAngle = ankle && refined &&
+        refined.x >= 0 && refined.x < width && refined.y >= 0 && refined.y < height
+        ? calcAngle3D(knee, { x: refined.x, y: refined.y, z: 0 }, toe) : null;
       return {
         hip: calcAngle3D(shoulder, hip, knee),
         knee: kneeInner === null ? null : 180 - kneeInner,
-        ankle: calcAngle3D(knee, ankle, toe)
+        ankle: refinedAngle ?? calcAngle3D(knee, ankle, toe)
       };
     };
     const left = side('left', [LM.LEFT_SHOULDER, LM.LEFT_HIP, LM.LEFT_KNEE, LM.LEFT_ANKLE, LM.LEFT_FOOT_INDEX]);
