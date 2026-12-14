@@ -28,7 +28,7 @@
 .workflow-dialog video { display: block; max-height: 33vh; max-width: 100%; margin: .4rem auto; border-radius: .4rem; background: #020617; }
 .workflow-dialog output, .workflow-note { font-size: .85rem; color: #bfdbfe; }
 .workflow-status { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .5rem .75rem; background: #111827; }
-.workflow-status progress, .phone-stage-analyzing progress { width: min(14rem, 100%); }
+.workflow-status progress, #phone-analysis-actions progress { width: min(14rem, 100%); }
 .workflow-review-stage { position: relative; width: fit-content; max-width: 100%; margin-inline: auto; }
 .workflow-review-stage video { margin: 0; }
 .workflow-review-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -39,3 +39,16 @@
 .workflow-history-list p { overflow-wrap: anywhere; }
 .workflow-dialog :focus-visible, .workflow-action:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
 @media print { .workflow-dialog, .workflow-status { display: none !important; } }
+
+.result-review-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.result-review-header h2 { margin: 0; }
+.result-metrics {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.25rem), 1fr));
+  gap: .45rem; margin-block: .65rem;
+}
+.result-metrics > div { padding: .55rem; border-radius: .45rem; background: #1e293b; }
+.result-metrics dt { font-size: .79rem; color: #cbd5e1; }
+.result-metrics dd { margin: .2rem 0 0; color: #f8fafc; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.workflow-key { margin-top: .45rem; color: #cbd5e1; font-size: .85rem; }
+#result-review-note { color: #fde68a; }
+#video-export-options { max-width: 27rem; }

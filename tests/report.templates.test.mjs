@@ -21,15 +21,14 @@ test('missing frontal metrics are unmeasured and calibrated speed carries units'
 test('sagittal report displays zero flexion without an alert or same-frame difference', () => {
   const summary = createReportSummary({ analysisPlane: 'sagittal', analysisData: [{ leftKnee: 0 }] });
   const html = buildReportHtml(summary);
-  assert.match(html, /膝屈曲角は伸展を 0°/);
-  assert.match(html, /膝屈曲角<\/td>\s+<td>0\.0<\/td>\s+<td>未計測/);
+  assert.match(html, /膝の伸展を 0°/);
+  assert.match(html, /膝屈曲角<\/th>\s+<td>0\.0<\/td>\s+<td>未計測/);
   assert.doesNotMatch(html, /<th>左右差<\/th>|同じフレームで計測/);
-  assert.match(html, /骨盤前後傾はこの撮影方法では算出しません/);
-  assert.match(html, /体幹–大腿角は肩・股関節・膝の3点、下腿–足部角は膝・足首・足先の3点/);
+  assert.match(html, /映像上の姿勢点から算出したフレーム平均/);
   assert.doesNotMatch(html, /要注意|立脚終期|遊脚期/);
 });
 
-test('peak cards require two strides independently for each side', () => {
+test('the knee cycle table requires two strides independently for each side', () => {
   const summary = createReportSummary({
     analysisPlane: 'sagittal', analysisData: [{ leftKnee: 0, rightKnee: 34 }],
     kneePeaks: {
@@ -39,8 +38,9 @@ test('peak cards require two strides independently for each side', () => {
     }
   });
   const html = renderSagittalPrimaryMetrics(summary);
-  assert.match(html, /最大屈曲（左・手前）[\s\S]+62\.5°/);
-  assert.doesNotMatch(html, /83\.5°/);
+  assert.match(html, /左（手前）<\/th>\s+<td>2<\/td>\s+<td>62\.5<\/td>/);
+  assert.match(html, /右<\/th>\s+<td>1<\/td>\s+<td>未計測<\/td>/);
+  assert.doesNotMatch(html, /83\.5/);
 });
 
 test('the chosen near side comes first, and cycle ROM is separate from phase-matched knee difference', () => {
@@ -52,10 +52,9 @@ test('the chosen near side comes first, and cycle ROM is separate from phase-mat
     }
   });
   const html = renderSagittalPrimaryMetrics(summary);
-  assert.ok(html.indexOf('最大屈曲（右・手前）') < html.indexOf('最大屈曲（左・反対側、参考）'));
-  assert.match(html, /屈曲の振れ幅（右・手前）[\s\S]+55\.0°/);
-  assert.match(html, /同じ歩行周期位相で比較、参考値）: 9\.3°（2 組）/);
-  assert.match(html, /各周期を0〜100%にそろえて/);
+  assert.ok(html.indexOf('右（手前）</th>') < html.indexOf('左</th>'));
+  assert.match(html, /右（手前）<\/th>[\s\S]+55\.0<\/td>/);
+  assert.match(html, /同じ歩行周期の割合で比べた膝屈曲の左右差（参考） 9\.3°（2 組）/);
 });
 
 test('frontal report distinguishes the available directional means from a withheld symmetry estimate', () => {
@@ -68,6 +67,6 @@ test('frontal report distinguishes the available directional means from a withhe
   });
   const html = buildReportHtml(summary);
   assert.match(html, /0\.490 秒（2 区間）/);
-  assert.match(html, /対称性は未計測です。連続した歩行の中で、左→右・右→左の間隔が各2区間必要です。/);
-  assert.match(html, /カメラの傾きの影響/);
+  assert.match(html, /対称性の未計測理由　連続した歩行の中で、左→右・右→左の間隔が各2区間必要です。/);
+  assert.doesNotMatch(html, /カメラの傾き/);
 });

@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="GaitVISION">
   <title>Gait VISION forPT - 歩行分析システム</title>
 
-  <link rel="stylesheet" href="./src/ui/workflow.css">
+  <link rel="stylesheet" href="./src/ui/workflow.css?v=3.10.84">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
 
@@ -19,17 +19,21 @@
   {
     "imports": {
       "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs",
-      "./src/analysis/gaitQuality.js": "./src/analysis/gaitQuality.js?v=3.10.83",
-      "./src/analysis/footAngleRefinement.js": "./src/analysis/footAngleRefinement.js?v=3.10.83",
-      "./src/analysis/videoContacts.js": "./src/analysis/videoContacts.js?v=3.10.83",
-      "./src/analysis/result.js": "./src/analysis/result.js?v=3.10.83",
-      "./src/app/workflow.js": "./src/app/workflow.js?v=3.10.83",
-      "./src/report/quality.js": "./src/report/quality.js?v=3.10.83",
-      "./src/report/render.js": "./src/report/render.js?v=3.10.83",
-      "./src/report/summary.js": "./src/report/summary.js?v=3.10.83",
-      "./src/report/templates/frontal.js": "./src/report/templates/frontal.js?v=3.10.83",
-      "./src/storage/export.js": "./src/storage/export.js?v=3.10.83",
-      "./src/ui/workflow.js": "./src/ui/workflow.js?v=3.10.83"
+      "./src/analysis/gaitQuality.js": "./src/analysis/gaitQuality.js?v=3.10.84",
+      "./src/analysis/footAngleRefinement.js": "./src/analysis/footAngleRefinement.js?v=3.10.84",
+      "./src/analysis/videoContacts.js": "./src/analysis/videoContacts.js?v=3.10.84",
+      "./src/analysis/result.js": "./src/analysis/result.js?v=3.10.84",
+      "./src/app/workflow.js": "./src/app/workflow.js?v=3.10.84",
+      "./src/report/quality.js": "./src/report/quality.js?v=3.10.84",
+      "./src/report/render.js": "./src/report/render.js?v=3.10.84",
+      "./src/report/summary.js": "./src/report/summary.js?v=3.10.84",
+      "./src/report/templates/frontal.js": "./src/report/templates/frontal.js?v=3.10.84",
+      "./src/storage/export.js": "./src/storage/export.js?v=3.10.84",
+      "./src/ui/phoneFlow.js": "./src/ui/phoneFlow.js?v=3.10.84",
+      "./src/ui/guideModal.js": "./src/ui/guideModal.js?v=3.10.84",
+      "./src/ui/reportModal.js": "./src/ui/reportModal.js?v=3.10.84",
+      "./src/report/templates/sagittal.js": "./src/report/templates/sagittal.js?v=3.10.84",
+      "./src/ui/workflow.js": "./src/ui/workflow.js?v=3.10.84"
     }
   }
   </script>
@@ -58,61 +62,28 @@
     .btn-secondary:hover:not(:disabled) { background: #475569; border-color: #64748b; color: white; }
     .btn-success { background: #10b981; color: white; border: 1px solid #34d399; }
     .btn-success:hover:not(:disabled) { background: #059669; border-color: #10b981; }
-    .device-mode-badge { display: inline-flex; align-items: center; padding: 0.35rem 0.65rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; border: 1px solid #334155; background: rgba(15, 23, 42, 0.9); color: #cbd5e1; }
-    .device-mode-badge[data-mode="phone"] { color: #bfdbfe; border-color: #2563eb; }
-    .device-mode-badge[data-mode="tablet"] { color: #bbf7d0; border-color: #10b981; }
     #canvas-container { position: relative; background: radial-gradient(circle at top, #111827 0%, #000 100%); display: flex; align-items: center; justify-content: center; border: 1px solid #334155; border-radius: 1rem; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.12); min-height: 280px; }
     #video-element { display: none; }
     #canvas-element { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: 100%; max-height: 100%; border-radius: 0.75rem; }
     .video-frame-guide { position: absolute; inset: 0.75rem; border: 1px dashed rgba(148, 163, 184, 0.32); border-radius: 0.9rem; pointer-events: none; }
-    .video-frame-badge { position: absolute; top: 0.75rem; left: 0.75rem; z-index: 1; padding: 0.4rem 0.65rem; border-radius: 999px; background: rgba(15, 23, 42, 0.78); color: #cbd5e1; font-size: 0.75rem; font-weight: 600; backdrop-filter: blur(6px); border: 1px solid rgba(148, 163, 184, 0.22); }
-    #phone-flow-banner { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0 0.75rem; padding: 0.75rem 1rem; border-radius: 0.85rem; background: rgba(15, 23, 42, 0.92); border: 1px solid #334155; color: #cbd5e1; }
-    #phone-flow-banner[data-view="results"] { border-color: #10b981; }
-    #phone-flow-banner[data-view="analyzing"] { border-color: #f59e0b; }
-    #phone-flow-message { font-size: 0.85rem; line-height: 1.45; }
-    #phone-flow-meta { font-size: 0.72rem; color: #94a3b8; margin-top: 0.2rem; }
-    #phone-flow-stage { display: inline-flex; align-items: center; justify-content: center; padding: 0.35rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(2, 6, 23, 0.8); color: #cbd5e1; white-space: nowrap; }
-    #phone-flow-quick-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.45rem; }
-    #phone-flow-quick-actions button { border: 1px solid #475569; background: #1e293b; color: #e2e8f0; border-radius: 0.45rem; padding: 0.3rem 0.55rem; font-size: 0.72rem; font-weight: 600; cursor: pointer; }
-    #phone-flow-quick-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
-    #phone-stage-panel { margin: 0.45rem 0.75rem 0; padding: 0.75rem; border-radius: 0.85rem; border: 1px solid #334155; background: rgba(15, 23, 42, 0.86); }
-    .phone-stage-title { font-size: 0.84rem; color: #cbd5e1; margin-bottom: 0.55rem; font-weight: 700; }
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; max-width: 100%; min-width: 0; gap: 0.5rem; }
+    #patient-display { max-width: 100%; overflow-wrap: anywhere; }
+    #phone-stage-panel { display: none; margin: 0.65rem 0.75rem; padding: 0.85rem; border-radius: 0.85rem; border: 1px solid #334155; background: rgba(15, 23, 42, 0.86); }
     .phone-stage-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
-    .phone-stage-grid button { width: 100%; border-radius: 0.7rem; border: 1px solid #475569; background: #1e293b; color: #e2e8f0; font-size: 0.85rem; font-weight: 700; padding: 0.75rem 0.5rem; }
+    .phone-stage-grid button { width: 100%; min-height: 2.8rem; border-radius: 0.7rem; border: 1px solid #475569; background: #1e293b; color: #e2e8f0; font-size: 0.9rem; font-weight: 650; padding: 0.65rem 0.4rem; }
     .phone-stage-grid button:disabled { opacity: 0.45; cursor: not-allowed; }
+    #btn-phone-last-result { grid-column: 1 / -1; }
     .phone-stage-grid .primary-action { grid-column: 1 / -1; background: #2563eb; border-color: #3b82f6; color: #fff; }
-    .phone-stage-grid .primary-action:disabled { background: #1e3a8a; }
-    .phone-stage-grid .warn-action { background: #334155; border-color: #64748b; }
-    .phone-stage-grid .success-action { background: #065f46; border-color: #10b981; color: #d1fae5; }
-    .phone-stage-grid .accent-action { background: #1e293b; border-color: #38bdf8; color: #bae6fd; }
-    .phone-stage-grid .muted-action { background: #111827; border-color: #475569; color: #cbd5e1; }
-    .phone-stage-note { margin-top: 0.55rem; color: #94a3b8; font-size: 0.73rem; line-height: 1.4; }
-    body[data-device-mode="phone"] #video-share-instructions,
+    .phone-stage-note { margin-top: 0.6rem; color: #cbd5e1; font-size: 0.85rem; line-height: 1.45; }
+    #phone-analysis-actions h2 { margin: 0 0 0.4rem; font-weight: 650; }
+    #phone-analysis-progress { display: block; margin-bottom: 0.6rem; accent-color: #60a5fa; }
     #video-share-instructions:empty, #phone-video-share-instructions:empty { display: none; }
-    body[data-device-mode="phone"][data-phone-flow-view="capture"] .phone-results-only,
-    body[data-device-mode="phone"][data-phone-flow-view="analyzing"] .phone-results-only,
-    body[data-device-mode="phone"][data-phone-flow-view="results"] .phone-capture-only { display: none !important; }
-    body[data-device-mode="phone"][data-phone-flow-view="analyzing"] .phone-setup-only,
-    body[data-device-mode="phone"][data-phone-flow-view="results"] .phone-setup-only { display: none !important; }
     body[data-device-mode="phone"] #phone-stage-panel { display: block; }
-    body:not([data-device-mode="phone"]) #phone-stage-panel { display: none !important; }
-    body[data-device-mode="phone"][data-phone-flow-view="analyzing"] #phone-stage-panel .phone-stage-capture,
-    body[data-device-mode="phone"][data-phone-flow-view="results"] #phone-stage-panel .phone-stage-capture,
-    body[data-device-mode="phone"][data-phone-flow-view="capture"] #phone-stage-panel .phone-stage-results,
-    body[data-device-mode="phone"][data-phone-flow-view="capture"] #phone-stage-panel .phone-stage-analyzing,
-    body[data-device-mode="phone"][data-phone-flow-view="results"] #phone-stage-panel .phone-stage-analyzing,
-    body[data-device-mode="phone"][data-phone-flow-view="analyzing"] #phone-stage-panel .phone-stage-results { display: none !important; }
     body[data-device-mode="phone"][data-phone-capture-surface="hidden"] #canvas-container { display: none !important; }
-    #phone-capture-hint { display: none; margin: 0.45rem 0.75rem 0; padding: 0.7rem 0.85rem; border-radius: 0.75rem; border: 1px dashed #475569; background: rgba(15, 23, 42, 0.8); color: #cbd5e1; font-size: 0.8rem; line-height: 1.45; }
-    body[data-device-mode="phone"][data-phone-capture-surface="hidden"] #phone-capture-hint { display: block; }
-    #phone-video-preview-stack { margin: 0.45rem 0.75rem 0; padding: 0.85rem; border-radius: 0.85rem; border: 1px solid #334155; background: rgba(15, 23, 42, 0.88); display: none; }
-    body[data-device-mode="phone"] #phone-video-preview-stack { display: block; }
-    .phone-preview-card { background: #0f172a; border: 1px solid #334155; border-radius: 0.8rem; padding: 0.65rem; margin-bottom: 0.7rem; }
-    .phone-preview-card:last-child { margin-bottom: 0; }
-    .phone-preview-card h3 { font-size: 0.8rem; color: #cbd5e1; margin-bottom: 0.45rem; font-weight: 700; }
-    .phone-preview-card p { font-size: 0.72rem; color: #94a3b8; margin-bottom: 0.45rem; line-height: 1.35; }
-    .phone-preview-card video { width: 100%; border-radius: 0.6rem; border: 1px solid #475569; background: #020617; max-height: 240px; object-fit: contain; }
-    .phone-preview-card .phone-preview-empty { display: block; padding: 0.7rem; border-radius: 0.6rem; border: 1px dashed #475569; color: #94a3b8; font-size: 0.73rem; text-align: center; }
+    .phone-preview { margin: 0 0.75rem 0.75rem; padding: 0.65rem; background: #0f172a; border: 1px solid #334155; border-radius: 0.8rem; }
+    .phone-preview figcaption { font-size: 0.85rem; color: #cbd5e1; margin-bottom: 0.45rem; }
+    .phone-preview video { display: block; width: 100%; border-radius: 0.6rem; background: #020617; max-height: 240px; object-fit: contain; }
+    body[data-device-mode="phone"] #video-share-instructions { display: none; }
     #charts-container { background: #0f1419; overflow: auto; padding: 1rem; border: 1px solid #1e293b; border-radius: 1rem; }
     .chart-wrapper { background: #1a1f2e; border-radius: 0.75rem; padding: 1rem; margin-bottom: 1rem; border: 1px solid #2d3748; }
     .chart-wrapper:last-child { margin-bottom: 0; }
@@ -144,19 +115,17 @@
       #charts-container { display: flex; gap: 0.75rem; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; padding: 0.75rem; }
       .chart-wrapper { min-width: min(82vw, 320px); margin-bottom: 0; scroll-snap-align: start; }
       .chart-wrapper canvas { height: 180px !important; }
-      body[data-device-mode="phone"] #control-bar .tooltip { display: none !important; }
-      body[data-device-mode="phone"] #control-bar { padding-top: 0.35rem; padding-bottom: calc(0.45rem + env(safe-area-inset-bottom, 0px)); min-height: 1.5rem; }
-      body[data-device-mode="phone"] header #fps-display,
-      body[data-device-mode="phone"] header #recording-info,
-      body[data-device-mode="phone"] header #cache-status { display: none !important; }
+      body[data-device-mode="phone"] header #recording-info { display: none !important; }
       body[data-device-mode="phone"] header h1 { font-size: 1.05rem !important; }
       body[data-device-mode="phone"] header > div { gap: 0.4rem !important; }
-      body[data-device-mode="phone"] #control-bar { display: none !important; }
       body[data-device-mode="phone"] #main-layout { overflow-y: visible; }
     }
     body[data-device-mode="phone"] { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; min-height: 100dvh; height: auto; }
     body[data-device-mode="phone"] #main-app { overflow-y: visible; overflow-x: hidden; height: auto; min-height: 100dvh; }
     body[data-device-mode="phone"] #main-layout { overflow-y: visible; height: auto; }
+    body[data-device-mode="phone"][data-phone-capture-surface="hidden"] #main-layout { display: none; }
+    body[data-device-mode="phone"] #workflow-status { margin: 0 0.75rem 0.75rem; border-radius: .65rem; }
+    body[data-device-mode="phone"] #control-bar { display: none !important; }
     body[data-device-mode="phone"] #canvas-container { min-height: 260px; flex: 0 0 auto; }
     body[data-device-mode="phone"] #charts-container { overflow: visible; display: block; }
     body[data-device-mode="phone"] .chart-wrapper { min-width: 0; margin-bottom: 0.75rem; }
@@ -174,7 +143,6 @@
       header h1 { font-size: 1.05rem !important; }
       #canvas-container { flex-basis: min(84dvh, 76%); min-height: min(84dvh, 660px); }
       .video-frame-guide { inset: 0.5rem; }
-      .video-frame-badge { top: 0.5rem; left: 0.5rem; font-size: 0.7rem; }
     }
     @media print {
       @page { size: A4 portrait; margin: 10mm; }
@@ -255,12 +223,17 @@
     #report-modal { position: fixed; top: 0; left: 0; width: 100%; height: var(--app-height, 100dvh); background: rgba(0,0,0,0.9); display: none; align-items: center; justify-content: center; z-index: 2500; padding: 1rem; }
     #report-modal.show { display: flex; }
     #report-modal-content { background: white; border-radius: 1rem; padding: 2rem; max-width: 800px; width: 100%; max-height: 90vh; overflow-y: auto; position: relative; }
-    #report-modal-content h1 { color: #0f172a; font-size: 1.75rem; margin-bottom: 1.5rem; text-align: center; }
+    #report-modal-content h1 { color: #0f172a; font-size: 1.3rem; margin-bottom: 0.75rem; text-align: center; }
     #report-modal-content p { color: #1e293b; margin-bottom: 0.5rem; }
     #report-modal-content h2 { color: #0f172a; font-size: 1.25rem; margin-top: 1.5rem; margin-bottom: 0.75rem; }
     #report-modal-content hr { margin: 1rem 0; border: 1px solid #cbd5e1; }
-    #report-modal-content .button-group { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2rem; }
-    #report-modal-content .button-group :is(button, a) { flex: 1 0 6rem; padding: 0.75rem 0.5rem; border-radius: 0.5rem; border: none; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    #report-modal-content .button-group { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem; }
+    #report-modal-content .button-group :is(button, a) { flex: 1 0 4rem; padding: 0.65rem 0.35rem; border-radius: 0.5rem; border: none; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    @media (max-width: 600px) {
+      #report-modal-content { padding: 1rem; }
+      #report-preview .report-info-item:first-child { grid-column: 1 / -1; }
+      #report-preview .report-info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     #report-modal-content .button-group a { text-align: center; text-decoration: none; }
     #report-modal-content .button-group a[hidden], #report-pdf-status:empty { display: none; }
     #report-pdf-status { display: block; margin-top: 0.75rem; color: #334155; }
@@ -354,16 +327,11 @@
   <div id="consent-screen">
     <div class="screen-card">
       <h2>🦾 Gait VISION forPT</h2>
-      <h3 style="color: #cbd5e1; font-size: 1.125rem; margin-bottom: 1rem;">プライバシーとデータ保護について</h3>
-      <p style="margin-bottom: 1rem; color: #cbd5e1;">本アプリケーションは歩行分析を目的としています。以下の点にご同意ください：</p>
-      <ul style="line-height: 1.8;">
-        <li>✅ <strong>起動と解析ライブラリの読み込みには、インターネット接続が必要です</strong></li>
-        <li>✅ <strong>カメラ映像・分析データはすべてこのデバイス内で処理されます</strong><br>
-        <span style="color: #94a3b8; font-size: 0.875rem;">（外部サーバーへの送信は一切ありません）</span></li>
-        <li>✅ <strong>保存する数値結果は、このブラウザに暗号化して保管します</strong><br>
-        <span style="color: #94a3b8; font-size: 0.875rem;">（元動画と解析動画は履歴に保存しません。最後に使った匿名IDは入力候補として残ります）</span></li>
-        <li>✅ <strong>対象者IDには匿名コード（例: PT-00001）のみ使用してください</strong><br>
-        <span style="color: #94a3b8; font-size: 0.875rem;">（氏名・電話番号・メールアドレスは入力しないでください）</span></li>
+      <h3 style="color: #e2e8f0; font-size: 1.125rem; margin-bottom: 0.75rem;">動画と結果の取り扱い</h3>
+      <ul style="line-height: 1.65; padding-inline-start: 1.25rem; list-style: disc;">
+        <li>歩行動画と解析結果は端末内で処理します。起動にはインターネット接続が必要です。</li>
+        <li>履歴に残す数値結果は暗号化します。動画は履歴に入りません。履歴への保存は撮影・区間設定でオフにできます。</li>
+        <li>最後に使った匿名IDは、このブラウザに残ります。</li>
       </ul>
       <button id="consent-btn" style="margin-top: 1.5rem;">同意して開始</button>
     </div>
@@ -371,14 +339,11 @@
 
   <div id="patient-screen" class="hidden">
     <div class="screen-card">
-      <h2>📋 対象者情報入力</h2>
-      <p style="color: #e2e8f0; margin-bottom: 1rem;">分析対象者の匿名IDを入力してください。</p>
-      <input type="text" id="patient-id-input" aria-label="対象者の匿名ID" autocomplete="off" placeholder="例: PT-00001, P-2024-0001" maxlength="50">
-      <p class="note" style="color: #ef4444; font-weight: 600;">⚠️ 必ず匿名コードを使用してください</p>
-      <p class="note" style="color: #94a3b8; font-size: 0.875rem; margin-top: 0.5rem;">（氏名・電話番号・メールアドレスは入力しないでください）</p>
-      <p id="patient-id-error" style="color: #ef4444; font-size: 0.875rem; margin-top: 0.5rem; display: none;"></p>
-      <button id="patient-submit-btn" disabled>✅ 次へ（メインアプリへ）</button>
-      <p class="note" style="color: #64748b; font-size: 0.75rem; margin-top: 1rem;">💡 IDを入力すると「次へ」ボタンが有効になります</p>
+      <h2>対象者の匿名ID</h2>
+      <input type="text" id="patient-id-input" aria-label="対象者の匿名ID" aria-describedby="patient-id-note patient-id-error" autocomplete="off" autocapitalize="characters" placeholder="例：PT-00001" maxlength="50">
+      <p class="note" id="patient-id-note">氏名・電話番号・メールアドレスは入力しないでください。</p>
+      <p id="patient-id-error" role="status" style="color: #fca5a5; font-size: 0.875rem; margin-top: 0.5rem; display: none;"></p>
+      <button id="patient-submit-btn" disabled>解析画面へ</button>
     </div>
   </div>
 
@@ -392,98 +357,55 @@
             <button id="btn-sagittal" class="btn-secondary" style="padding: 0.5rem 0.75rem; font-size: 0.875rem;">矢状面</button>
           </div>
         </div>
-        <div style="display: flex; gap: 1rem; align-items: center;">
-          <span id="device-mode-badge" class="device-mode-badge" data-mode="desktop">デスクトップ版</span>
-          <span id="cache-status" style="color: #64748b; font-size: 0.75rem; display: none;" title="Service Workerのキャッシュ状態"></span>
+        <div class="header-actions">
           <button type="button" id="patient-display" class="workflow-action" title="対象者の匿名IDを変更"></button>
           <button type="button" id="btn-session-history" class="workflow-action">履歴</button>
+          <button type="button" id="btn-guide" class="workflow-action">ガイド</button>
           <span id="recording-info" style="color: #ef4444; font-weight: 600; font-size: 0.875rem; display: none;"></span>
-          <span id="fps-display" style="color: #10b981; font-weight: 600; font-size: 0.875rem;">FPS: 0</span>
         </div>
       </div>
     </header>
     <div id="orientation-warning"><span id="orientation-message"></span></div>
-    <div class="workflow-status" id="workflow-status">
-      <button type="button" id="btn-capture-setup" class="workflow-action">撮影・区間設定</button>
-      <button type="button" id="btn-result-review" class="workflow-action" disabled>結果を確認</button>
-      <label id="workflow-export-select" hidden>動画出力 <select id="quick-video-export-mode" aria-label="動画の出力内容"><option value="skeleton">骨格のみ</option><option value="overlay">元映像と骨格</option></select></label>
-      <button type="button" id="btn-cancel-video-export" class="workflow-action" hidden>動画生成を中止</button>
-      <span id="workflow-save-status" class="workflow-note" role="status"></span>
-    </div>
-
-    <!-- ========== DEBUG LOG PANEL (iPhone Safari 診断用) ========== -->
-    <div id="dbg-panel" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:9999;background:rgba(0,0,0,0.92);color:#0f0;font-family:monospace;font-size:11px;max-height:55vh;overflow-y:auto;padding:6px 8px;border-top:2px solid #0f0;" onclick="event.stopPropagation()">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;flex-wrap:wrap;gap:4px;">
-        <span style="color:#ff0;font-weight:bold;">📋 DEBUG LOG (sessionStorage永続)</span>
-        <div style="display:flex;gap:4px;">
-          <button id="dbg-clear-btn" style="background:#600;color:#fff;border:none;border-radius:3px;padding:2px 6px;font-size:11px;">🗑クリア</button>
-          <button onclick="document.getElementById('dbg-panel').style.display='none'" style="background:#333;color:#fff;border:none;border-radius:3px;padding:2px 6px;font-size:11px;">✕ 閉じる</button>
-        </div>
+    <div id="phone-stage-panel">
+      <div id="phone-capture-actions" class="phone-stage-grid" hidden>
+        <button id="btn-phone-stage-video" class="primary-action">動画を選ぶ・撮る</button>
+        <button id="btn-phone-stage-analyze" hidden>解析する</button>
+        <button id="btn-phone-last-result" hidden>直前の結果に戻る</button>
       </div>
-      <div id="dbg-log-list" style="word-break:break-all;"></div>
-    </div>
-    <button id="dbg-toggle-btn" style="display:none;position:fixed;bottom:8px;right:8px;z-index:10000;background:#1a3a1a;color:#0f0;border:2px solid #0f0;border-radius:6px;padding:6px 10px;font-size:12px;font-weight:bold;box-shadow:0 2px 8px rgba(0,255,0,0.3);" onclick="var p=document.getElementById('dbg-panel');if(p.style.display==='none'){window._dbgRenderPanel();p.style.display='block';}else{p.style.display='none';}">🐛LOG</button>
-    <!-- ========== END DEBUG LOG PANEL ========== -->
-
-    <div id="phone-flow-banner" class="hidden-panel" data-view="capture">
-      <div>
-        <div id="phone-flow-message">ステップ1: スマホで動画を撮影またはアップロードしてください。</div>
-        <div id="phone-flow-meta">前回結果: まだありません</div>
-        <div id="phone-flow-quick-actions" class="phone-results-only">
-          <button id="btn-phone-analyzed-video" aria-describedby="phone-video-share-instructions" disabled>💾 解析動画</button>
-          <button id="btn-phone-report" disabled>📄 レポート</button>
-          <button id="btn-phone-csv" disabled>📊 CSV</button>
-        </div>
-      </div>
-      <span id="phone-flow-stage">Step 1/3 取得</span>
-    </div>
-    <div id="phone-stage-panel" class="hidden-panel">
-      <div class="phone-stage-capture">
-        <div class="phone-stage-title">① 動画の取得（撮影 or アップロード）</div>
-        <div class="phone-stage-grid">
-          <button id="btn-phone-stage-video" class="primary-action">📹 動画を撮影 / アップロード</button>
-          <button id="btn-phone-stage-analyze" class="accent-action">▶️ ② 解析を開始</button>
-        </div>
-        <div class="phone-stage-note">※ 解析完了後に、解析動画・グラフ閲覧と結果出力へ進みます。</div>
-      </div>
-      <div class="phone-stage-analyzing">
-        <div class="phone-stage-title">解析中</div>
+      <div id="phone-analysis-actions" hidden>
+        <h2 class="phone-stage-note">解析中</h2>
         <progress id="phone-analysis-progress" max="100" aria-label="動画解析の進捗"></progress>
-        <div class="phone-stage-grid"><button type="button" id="btn-phone-stop" class="warn-action">解析を停止</button></div>
+        <div class="phone-stage-grid"><button type="button" id="btn-phone-stop">解析を停止</button></div>
       </div>
-      <div class="phone-stage-results">
-        <div class="phone-stage-title">結果閲覧・出力</div>
-        <div class="phone-stage-grid">
-          <button id="btn-phone-stage-save" class="success-action" aria-describedby="phone-video-share-instructions">🎥 解析動画を保存</button>
-          <button id="btn-phone-stage-report" class="accent-action">📄 レポートを閲覧</button>
-          <button id="btn-phone-stage-csv" class="muted-action">📊 CSVを出力</button>
-          <button id="btn-phone-stage-settings" class="warn-action">🗑️ データ管理</button>
-          <button id="btn-phone-stage-back" class="warn-action">↩️ ① 取得に戻る</button>
-          <button id="btn-phone-stage-guide" class="muted-action">📖 指標ガイド</button>
+      <div id="phone-result-actions" hidden>
+        <div class="phone-stage-grid" id="phone-result-buttons">
+          <button id="btn-phone-stage-report">レポート・PDF</button>
+          <button id="btn-phone-stage-csv">CSVを保存</button>
+          <button id="btn-phone-stage-save" aria-describedby="phone-video-share-instructions">解析動画を保存</button>
+          <button id="btn-phone-stage-back">動画選択に戻る</button>
         </div>
         <p id="phone-video-share-instructions" class="phone-stage-note" role="status"></p>
       </div>
     </div>
-    <div id="phone-capture-hint">動画を選択すると「元動画プレビュー」に表示されます。解析完了後は「結果を確認」から、映像と波形を一緒に確認できます。</div>
 
-    <div id="phone-video-preview-stack">
-      <div class="phone-preview-card phone-capture-only">
-        <h3>🎬 元動画プレビュー</h3>
-        <p>読み込んだ動画ファイルをここで確認できます。</p>
-        <video id="phone-original-preview" controls playsinline webkit-playsinline preload="metadata"></video>
-        <span id="phone-original-preview-empty" class="phone-preview-empty">動画未選択です。上の「動画を撮影 / アップロード」から読み込んでください。</span>
-      </div>
-      <div class="phone-preview-card phone-results-only">
-        <h3>✨ 解析プレビュー（マーカー重畳）</h3>
-        <p>「元映像と骨格」で生成した動画をここで確認できます。</p>
-        <video id="phone-analyzed-preview" controls playsinline webkit-playsinline preload="metadata" x-webkit-airplay="allow"></video>
-        <span id="phone-analyzed-preview-empty" class="phone-preview-empty">映像付きの動画はまだ生成されていません。「結果を確認」では動画を生成せずに骨格を確認できます。</span>
-      </div>
+    <div class="workflow-status" id="workflow-status">
+      <button type="button" id="btn-capture-setup" class="workflow-action">撮影・区間設定</button>
+      <button type="button" id="btn-result-review" class="workflow-action" disabled>結果を見る</button>
+      <button type="button" id="btn-cancel-video-export" class="workflow-action" hidden>動画の作成を中止</button>
+      <span id="workflow-save-status" class="workflow-note" role="status"></span>
     </div>
+
+    <figure class="phone-preview" id="phone-original-card" hidden>
+      <figcaption>選んだ動画</figcaption>
+      <video id="phone-original-preview" controls playsinline webkit-playsinline preload="metadata"></video>
+    </figure>
+    <figure class="phone-preview" id="phone-analyzed-card" hidden>
+      <figcaption>元映像と骨格のプレビュー</figcaption>
+      <video id="phone-analyzed-preview" controls playsinline webkit-playsinline preload="metadata" x-webkit-airplay="allow"></video>
+    </figure>
 
     <div id="main-layout">
       <div id="canvas-container">
-        <div class="video-frame-badge">モバイル最適表示</div>
         <div class="video-frame-guide"></div>
         <video id="video-element" playsinline webkit-playsinline></video>
         <canvas id="canvas-element"></canvas>
@@ -500,81 +422,58 @@
     </div>
 
     <div id="control-bar">
-      <div class="tooltip phone-capture-only phone-setup-only">
+      <div class="tooltip">
         <button id="btn-camera" class="btn-primary">📷 カメラ</button>
         <span class="tooltiptext">カメラでリアルタイム分析</span>
       </div>
-      <div class="tooltip phone-capture-only phone-setup-only">
+      <div class="tooltip">
         <select id="camera-select" aria-label="使用するカメラ">
           <option value="environment">背面カメラ優先</option>
           <option value="user">前面カメラ優先</option>
         </select>
         <span class="tooltiptext">使用するカメラを選択</span>
       </div>
-      <div class="tooltip phone-capture-only phone-setup-only">
-        <button id="btn-video" class="btn-secondary">📁 動画</button>
+      <div class="tooltip">
+        <button id="btn-video" class="btn-secondary">動画を選ぶ</button>
         <span class="tooltiptext">動画ファイルを読み込んで分析</span>
       </div>
-      <div class="tooltip phone-capture-only">
+      <div class="tooltip">
         <button id="btn-record" class="btn-danger" disabled>⏺ 録画</button>
         <span class="tooltiptext">分析・録画を開始（カメラ起動後に使用可能）</span>
       </div>
-      <div class="tooltip phone-results-only">
-        <button id="btn-save-analyzed-video" class="btn-success" aria-describedby="video-share-instructions" disabled>💾 解析動画</button>
+      <div class="tooltip">
+        <button id="btn-save-analyzed-video" class="btn-success" aria-describedby="video-share-instructions" disabled>解析動画を保存</button>
         <span class="tooltiptext">解析済み動画を保存（動画解析後に使用可能）</span>
       </div>
       <div class="tooltip">
-        <button id="btn-toggle-charts" class="btn-secondary" style="display:none;">📈 グラフを表示</button>
-        <span class="tooltiptext">スマホ版でグラフ表示を切り替え</span>
-      </div>
-      <div class="tooltip phone-results-only">
-        <button id="btn-csv" class="btn-secondary" disabled>📊 CSV</button>
+        <button id="btn-csv" class="btn-secondary" disabled>CSVを保存</button>
         <span class="tooltiptext">分析データをCSV形式でエクスポート</span>
       </div>
-      <div class="tooltip phone-results-only">
-        <button id="btn-report" class="btn-secondary" disabled>📄 レポート</button>
+      <div class="tooltip">
+        <button id="btn-report" class="btn-secondary" disabled>レポート・PDF</button>
         <span class="tooltiptext">分析結果のサマリーレポート表示</span>
       </div>
-      <div class="tooltip phone-results-only">
+      <div class="tooltip">
         <button id="btn-reset-charts" class="btn-secondary">🔄 波形リセット</button>
         <span class="tooltiptext">グラフの波形をクリア</span>
       </div>
       <div class="tooltip">
-        <button id="btn-settings" class="btn-secondary">🗑️ データ削除</button>
-        <span class="tooltiptext">保存データを全削除</span>
-      </div>
-      <div class="tooltip">
         <button id="btn-install-app" class="btn-secondary" style="display:none;">📲 インストール</button>
         <span class="tooltiptext">ホーム画面追加 / アプリとしてインストール</span>
-      </div>
-      <div class="tooltip">
-        <button id="btn-guide" class="btn-secondary">📖 指標ガイド</button>
-        <span class="tooltiptext">各指標の意味・活用法・注意事項を解説</span>
       </div>
     </div>
     <p id="video-share-instructions" class="workflow-note" role="status"></p>
   </div>
 
   <dialog id="capture-setup" class="workflow-dialog" aria-labelledby="capture-setup-title">
-    <h2 id="capture-setup-title">撮影と解析の準備</h2>
-    <ul>
-      <li>カメラを固定し、頭から足先までが画面に入るように撮影してください。</li>
-      <li>前額面は正面、矢状面は真横から。別の人が画面に入らないようにしてください。</li>
-      <li>可能なら、立ち止まりや方向転換を含まない連続した歩行区間を選びます。</li>
-    </ul>
-    <section class="workflow-section">
-      <h3>今回の撮影条件</h3>
-      <div class="workflow-grid">
-        <label>履物 <select id="capture-footwear"><option value="">未記録</option><option>裸足</option><option>靴</option><option>装具あり</option><option>その他</option></select></label>
-        <label>補助具 <select id="capture-assistance"><option value="">未記録</option><option>なし</option><option>杖</option><option>歩行器</option><option>介助あり</option><option>その他</option></select></label>
-        <label>撮影位置 <select id="capture-camera"><option value="">未記録</option><option>正面</option><option>背面</option><option value="左側">対象者の左側</option><option value="右側">対象者の右側</option></select></label>
-      </div>
-      <label><input type="checkbox" id="capture-persist" checked> 今回の数値結果をこのブラウザに保存する</label>
-    </section>
+    <h2 id="capture-setup-title" tabindex="-1">撮影・区間設定</h2>
+    <div class="workflow-grid">
+      <label>撮影位置 <select id="capture-camera"><option value="">未記録</option><option>正面</option><option>背面</option><option value="左側">対象者の左側</option><option value="右側">対象者の右側</option></select></label>
+    </div>
     <section class="workflow-section" id="capture-range-section" hidden>
       <h3>解析する動画区間</h3>
       <video id="capture-range-preview" controls muted playsinline preload="metadata" aria-label="区間を選ぶ元動画"></video>
-      <p>動画を目視で確認し、開始・終了を秒で指定します。空欄なら動画の端まで解析します。</p>
+      <p>両方を空欄にすると、動画全体を解析します。</p>
       <div class="workflow-grid">
         <label>開始（秒）<input id="capture-start" type="number" min="0" step="0.001" inputmode="decimal" placeholder="先頭"></label>
         <label>終了（秒）<input id="capture-end" type="number" min="0" step="0.001" inputmode="decimal" placeholder="末尾"></label>
@@ -582,10 +481,10 @@
       <div class="workflow-actions">
         <button type="button" id="capture-mark-start">再生位置を開始に</button>
         <button type="button" id="capture-mark-end">再生位置を終了に</button>
-        <button type="button" id="capture-full-range">全尺に戻す</button>
+        <button type="button" id="capture-full-range">動画全体に戻す</button>
       </div>
-      <details class="workflow-section">
-        <summary>距離と通過時刻から平均速度を求める</summary>
+      <details class="workflow-section" id="capture-speed-options">
+        <summary>歩行速度を測る（任意）</summary>
         <p>実際に測った距離と、その区間を対象者が通過した動画上の時刻を入力します。</p>
         <div class="workflow-grid">
           <label>距離（m）<input id="capture-distance" type="number" min="0.001" step="0.001" inputmode="decimal"></label>
@@ -599,27 +498,35 @@
       </details>
       <output id="capture-range-status" aria-live="polite"></output>
     </section>
+    <details class="workflow-section">
+      <summary>撮影条件と保存</summary>
+      <div class="workflow-grid">
+        <label>履物 <select id="capture-footwear"><option value="">未記録</option><option>裸足</option><option>靴</option><option>装具あり</option><option>その他</option></select></label>
+        <label>補助具 <select id="capture-assistance"><option value="">未記録</option><option>なし</option><option>杖</option><option>歩行器</option><option>介助あり</option><option>その他</option></select></label>
+      </div>
+      <label><input type="checkbox" id="capture-persist" checked> 今回の数値結果を履歴に残す</label>
+    </details>
     <form method="dialog" class="workflow-actions"><button class="workflow-primary">閉じる</button></form>
   </dialog>
 
   <dialog id="result-review" class="workflow-dialog" aria-labelledby="result-review-title">
-    <h2 id="result-review-title">解析結果の確認</h2>
-    <p id="result-quality-overview" aria-live="polite"></p>
-    <table class="workflow-table">
-      <thead><tr><th scope="col">指標</th><th scope="col">取得状況</th></tr></thead>
-      <tbody id="result-quality-table"></tbody>
-    </table>
+    <div class="result-review-header">
+      <h2 id="result-review-title" tabindex="-1">解析結果</h2>
+      <form method="dialog" class="workflow-actions"><button>閉じる</button></form>
+    </div>
+    <dl class="result-metrics" id="result-metrics"></dl>
+    <p id="result-review-note" class="workflow-note" hidden></p>
     <section class="workflow-section" id="review-timeline-section" hidden>
-      <h3>元動画と波形</h3>
+      <h3>動画と波形</h3>
       <div class="workflow-review-stage">
         <video id="review-video" muted playsinline preload="metadata" aria-label="解析区間の元動画"></video>
         <canvas id="review-overlay" aria-hidden="true"></canvas>
       </div>
       <label><input type="checkbox" id="review-show-overlay" checked> 骨格を重ねる</label>
       <div class="workflow-actions">
-        <button type="button" id="review-prev">前の解析フレーム</button>
+        <button type="button" id="review-prev">前の解析コマ</button>
         <button type="button" id="review-play">再生</button>
-        <button type="button" id="review-next">次の解析フレーム</button>
+        <button type="button" id="review-next">次の解析コマ</button>
         <label>再生速度 <select id="review-rate"><option value="1">等速</option><option value=".5">0.5倍</option><option value=".25">0.25倍</option></select></label>
       </div>
       <label>動画上の位置 <input type="range" id="review-position" step=".001"></label>
@@ -629,16 +536,20 @@
       </div>
       <div class="workflow-grid"><label>波形の指標 <select id="review-metric"></select></label></div>
       <canvas id="review-plot" class="workflow-plot" width="640" height="110" aria-label="時系列波形と左右の接地。時間の変更は上のスライダーでも操作できます。"></canvas>
-      <p class="workflow-note">接地の目印は上が左、下が右です。破線はステップ時間の集計に採用しなかった候補です。</p>
-      <p class="workflow-note" id="review-contact-gap-key" hidden>波形の灰色部分は、両足の追跡が途切れた区間です。</p>
+      <details class="workflow-key">
+        <summary>波形の見方</summary>
+        <p>上の目印は左足、下は右足の接地です。破線の目印は集計に使っていません。</p>
+        <p id="review-contact-gap-key" hidden>灰色は両足の追跡が途切れた区間です。</p>
+        <p id="review-visual-break-key" hidden>白い縦の破線は、目視で分けた歩行区間の境目です。</p>
+      </details>
       <details class="workflow-section">
-        <summary>接地イベントを目視で修正</summary>
-        <p id="review-auto-contact-help">動画を停止し、足が接地した位置で左・右を指定します。同じ観測区間の前後0.18秒以内に接地候補があれば置き換えます。</p>
-        <p id="review-visual-contact-help" hidden>足が見える連続歩行の範囲で、左右すべての接地を順に指定します。歩行の中断や足が隠れた箇所では「ここで区切る」を押します。区切りは波形に白の破線で表示します。</p>
+        <summary>接地を見直す</summary>
+        <p id="review-auto-contact-help">接地したコマで動画を止め、左足・右足を選びます。近くの自動検出は置き換わります。</p>
+        <p id="review-visual-contact-help" hidden>足が見える範囲ですべての接地を順に指定します。歩行が途切れた所や足が隠れた所では「ここで区切る」を押します。</p>
         <div class="workflow-actions">
-          <button type="button" data-foot-contact="visual" hidden>目視計測を始める（候補を外す）</button>
-          <button type="button" data-foot-contact="left">左接地を設定</button>
-          <button type="button" data-foot-contact="right">右接地を設定</button>
+          <button type="button" data-foot-contact="visual" hidden>目視で最初から測る</button>
+          <button type="button" data-foot-contact="left">左足の接地を記録</button>
+          <button type="button" data-foot-contact="right">右足の接地を記録</button>
           <button type="button" data-foot-contact="remove">最寄りの接地を削除</button>
           <button type="button" data-foot-contact="break" hidden>ここで区切る</button>
           <button type="button" data-foot-contact="clear">接地候補をすべて外す</button>
@@ -647,14 +558,21 @@
         <output id="review-contact-status" aria-live="polite"></output>
       </details>
     </section>
-    <section class="workflow-section" id="result-video-export" hidden>
-      <h3>共有用の動画</h3>
-      <div class="workflow-grid">
-        <label>出力内容 <select id="video-export-mode"><option value="skeleton">骨格のみ</option><option value="overlay">元映像と骨格</option></select></label>
-      </div>
-      <p class="workflow-note">骨格のみを選ぶと元映像と音声を含めずに出力します。CSV・PDFは別に保存できます。</p>
-    </section>
-    <form method="dialog" class="workflow-actions"><button class="workflow-primary">閉じる</button></form>
+    <details class="workflow-section" id="result-quality-details">
+      <summary>算出方法とデータの取得状況</summary>
+      <p id="result-quality-overview"></p>
+      <table class="workflow-table"><tbody id="result-quality-table"></tbody></table>
+    </details>
+  </dialog>
+
+  <dialog id="video-export-options" class="workflow-dialog" aria-labelledby="video-export-title">
+    <h2 id="video-export-title">保存する動画</h2>
+    <p>人物を映したくないときは「骨格のみ」を選んでください。</p>
+    <form method="dialog" class="workflow-actions">
+      <button value="cancel" autofocus>閉じる</button>
+      <button type="button" value="skeleton" class="workflow-primary">骨格のみ</button>
+      <button type="button" value="overlay">元映像と骨格</button>
+    </form>
   </dialog>
 
   <dialog id="session-history" class="workflow-dialog" aria-labelledby="session-history-title">
@@ -677,15 +595,15 @@
 
   <div id="report-modal">
     <div id="report-modal-content">
-      <h1 id="report-title">Gait VISION forPT - 分析レポート</h1>
-      <div id="report-preview"></div>
+      <h1 id="report-title">歩行分析レポート</h1>
       <div class="button-group">
-        <button class="btn-print" id="btn-report-print">🖨️ 印刷</button>
-        <button class="btn-print" id="btn-report-pdf">💾 PDF保存</button>
+        <button class="btn-print" id="btn-report-print">印刷</button>
+        <button class="btn-print" id="btn-report-pdf">PDFを保存</button>
         <a class="btn-print" id="btn-report-pdf-preview" target="_blank" rel="noopener noreferrer" hidden>別タブでPDFを開く</a>
-        <button class="btn-close" id="btn-report-close">✕ 閉じる</button>
+        <button class="btn-close" id="btn-report-close">閉じる</button>
       </div>
       <output id="report-pdf-status" role="status"></output>
+      <div id="report-preview"></div>
     </div>
   </div>
 
@@ -693,7 +611,7 @@
   <div id="guide-modal">
     <div id="guide-modal-content">
       <div id="guide-modal-header">
-        <h2>📖 指標ガイド — Gait VISION forPT</h2>
+        <h2>使い方と指標</h2>
         <button id="btn-guide-close">✕ 閉じる</button>
       </div>
       <div id="guide-modal-body"></div>
@@ -739,9 +657,9 @@
     import { createLegTracker } from './src/analysis/legTracking.js';
     import { createFootAngleRefiner } from './src/analysis/footAngleRefinement.js';
     // The HTML and its contact detector must use the same release on existing Safari tabs.
-    import { detectVideoContacts, isVideoContactObservation } from './src/analysis/videoContacts.js?v=3.10.83';
-    import { planInitialContactRecovery, mergeInitialContactRecovery, supportsRecoveredInitialContact } from './src/analysis/contactRecovery.js?v=3.10.83';
-    import { planTerminalContactReview, captureTerminalContactRegion, estimateTerminalContactTime } from './src/analysis/terminalContact.js?v=3.10.83';
+    import { detectVideoContacts, isVideoContactObservation } from './src/analysis/videoContacts.js?v=3.10.84';
+    import { planInitialContactRecovery, mergeInitialContactRecovery, supportsRecoveredInitialContact } from './src/analysis/contactRecovery.js?v=3.10.84';
+    import { planTerminalContactReview, captureTerminalContactRegion, estimateTerminalContactTime } from './src/analysis/terminalContact.js?v=3.10.84';
     import { createVideoAnalysisSampler, VIDEO_ANALYSIS_SAMPLE_RATE } from './src/video/analysisSampler.js';
     import { calcImagePlaneAngles, calcLandmarkQuality, QUALITY_THRESHOLD_HIGH, QUALITY_THRESHOLD_LOW } from './src/analysis/metrics.js';
     import { MAX_OBSERVATION_GAP_MS, segmentIncludesTimestamp } from './src/analysis/gaitQuality.js';
@@ -754,11 +672,11 @@
     import { buildReportHtml } from './src/report/render.js';
     import { addReportPagesToPdf, createPdfShareFile, sharePdfFile, usesIOSPdfSave } from './src/report/pdf.js';
     import { createReportSummary } from './src/report/summary.js';
-    import { APP_VERSION_LABEL, buildSessionId } from './src/config/app.js?v=3.10.83';
+    import { APP_VERSION_LABEL, buildSessionId } from './src/config/app.js?v=3.10.84';
     import { createChartController } from './src/ui/charts.js';
     import { applyPatientValidationUI, applyPlaneModeUI, disableRecordButton, enableAnalysisExportButtons, formatPatientDisplay, getVideoSharePresentation, setRecordButtonForActiveAnalysis, setRecordButtonForActiveRecording, setRecordButtonForCameraMode, setRecordButtonForVideoMode } from './src/ui/controls.js';
     import { applyDeviceModeUi, detectDeviceMode } from './src/ui/deviceMode.js';
-    import { applyPhoneFlowUi, applyPhoneQuickActionState, getPhoneFlowState, getPhoneQuickActionDisabledState } from './src/ui/phoneFlow.js';
+    import { applyPhoneFlowUi, getPhoneFlowState } from './src/ui/phoneFlow.js';
     import { showNotification as renderNotification } from './src/ui/notifications.js';
     import { updateOrientationWarning } from './src/ui/orientation.js';
     import { validatePatientId } from './src/ui/patient.js';
@@ -779,86 +697,8 @@
     import { buildExportFrames, createSourceFrameRateSampler, drawVideoInRealTime, normalizeVideoRange, seekDecodedVideoFrame, withVideoDeadline } from './src/video/export.js';
 
     // ── VERSION TAG (for cache-busting verification) ──────────────────────────────
-    console.log('[Gait-Vision] v3.10.83 loaded — frontal contacts and visual review');
+    console.log('[Gait-Vision] v3.10.84 loaded — streamlined analysis workflow');
 
-    // ── DEBUG LOG PANEL (スマホ Safari 診断用) ────────────────────────────────────
-    // sessionStorage にログを永続化することで、画面がリセットされた後でも読み出せる。
-    const _dbgMaxLines = 400;
-    const _DBG_SS_KEY = 'gait_dbg_log';
-    // sessionStorage から復元（ページリロードをまたがない、タブ内は保持）
-    let _dbgLines = (() => {
-      try { return JSON.parse(sessionStorage.getItem(_DBG_SS_KEY) || '[]'); } catch(_) { return []; }
-    })();
-    function _dbgSaveToStorage() {
-      try { sessionStorage.setItem(_DBG_SS_KEY, JSON.stringify(_dbgLines.slice(-_dbgMaxLines))); } catch(_) {}
-    }
-    // パネルの DOM を_dbgLines から再構築する（パネルを開いたときに呼ぶ）
-    window._dbgRenderPanel = function() {
-      const el = document.getElementById('dbg-log-list');
-      if (!el) return;
-      el.innerHTML = '';
-      for (const line of _dbgLines) {
-        const div = document.createElement('div');
-        // capture への遷移行を赤くハイライト
-        const isCapture = line.includes('phoneFlowView: results') && line.includes('→ capture')
-          || line.includes('phoneFlowView=capture') && (line.includes('[prepareForNewCapture]') || line.includes('[clearLoadedVideoState]') || line.includes('[syncUI]'));
-        div.style.cssText = 'border-bottom:1px solid #1a3a1a;padding:1px 0;' + (isCapture ? 'color:#ff4444;font-weight:bold;' : '');
-        div.textContent = line;
-        el.appendChild(div);
-      }
-      const panel = document.getElementById('dbg-panel');
-      if (panel) panel.scrollTop = panel.scrollHeight;
-    };
-    // クリアボタンの処理
-    document.addEventListener('DOMContentLoaded', () => {
-      const clearBtn = document.getElementById('dbg-clear-btn');
-      if (clearBtn) {
-        clearBtn.onclick = () => {
-          _dbgLines = [];
-          _dbgSaveToStorage();
-          const el = document.getElementById('dbg-log-list');
-          if (el) el.innerHTML = '';
-        };
-      }
-    });
-    function dbgLog(...args) {
-      const msg = args.map(a => {
-        if (a === null) return 'null';
-        if (a === undefined) return 'undefined';
-        if (typeof a === 'object') { try { return JSON.stringify(a); } catch(_){return String(a);} }
-        return String(a);
-      }).join(' ');
-      const ts = new Date().toISOString().slice(11,23);
-      const line = ts + ' ' + msg;
-      console.log('[DBG]', msg);
-      _dbgLines.push(line);
-      if (_dbgLines.length > _dbgMaxLines) _dbgLines.shift();
-      // sessionStorage に保存（画面リセット後も読み出せる）
-      _dbgSaveToStorage();
-      // パネルが開いている場合のみ DOM に追記
-      const panel = document.getElementById('dbg-panel');
-      if (panel && panel.style.display !== 'none') {
-        const el = document.getElementById('dbg-log-list');
-        if (el) {
-          const div = document.createElement('div');
-          const isCapture = msg.includes('phoneFlowView: results') && msg.includes('→ capture')
-            || msg.includes('phoneFlowView=capture') && (msg.includes('[prepareForNewCapture]') || msg.includes('[clearLoadedVideoState]') || msg.includes('[syncUI]'));
-          div.style.cssText = 'border-bottom:1px solid #1a3a1a;padding:1px 0;' + (isCapture ? 'color:#ff4444;font-weight:bold;' : '');
-          div.textContent = line;
-          el.appendChild(div);
-          if (el.children.length > _dbgMaxLines) el.removeChild(el.firstChild);
-          panel.scrollTop = panel.scrollHeight;
-        }
-      }
-    }
-    // スマホ判定後に表示ON (deviceMode設定後に呼ぶ)
-    function enableDebugPanel() {
-      const btn = document.getElementById('dbg-toggle-btn');
-      if (btn) btn.style.display = 'block';
-    }
-    // ─────────────────────────────────────────────────────────────────────────────
-
-    // ─────────────────────────────────────────────────────────────────────────────
     // SW unregistered → auto-reload once to get clean network-fetched page
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', (evt) => {
@@ -921,8 +761,6 @@
     let analysisVideoHeight = 0;
     let analysisCanvasWidth = 0;  // 解析時のキャンバスサイズ（ランドマーク座標変換に使用）
     let analysisCanvasHeight = 0;
-    let fpsCounter = 0;
-    let fpsStartTime = performance.now();
     let analysisData = [];
     let prevTimestamp = null;
     let gaitEvents = [];
@@ -942,6 +780,7 @@
     let analyzedPreviewBlob = null;
     let analyzedPreviewMimeType = '';
     let skeletonPreview = null;
+    let pendingVideoShareMode = null;
     let isSavingAnalyzedVideo = false;
     let isGeneratingAnalyzedPreview = false;
     // WebCodecs コーデック選択結果キャッシュ（同一セッション内で再利用）
@@ -959,7 +798,6 @@
     let lastDetectForVideoTimestamp = -1;
     let isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     let deviceMode = 'desktop';
-    let chartsVisibleOnPhone = false;
     let phoneFlowView = 'capture';
     let recordingInterval = null;
     let orientationRestartTimeoutId = null;
@@ -967,10 +805,8 @@
     let videoElement = document.getElementById('video-element');
     const canvasElement = document.getElementById('canvas-element');
     const canvasCtx = canvasElement.getContext('2d');
-    const fpsDisplay = document.getElementById('fps-display');
     const installButton = document.getElementById('btn-install-app');
     const cameraSelect = document.getElementById('camera-select');
-    const toggleChartsButton = document.getElementById('btn-toggle-charts');
     const cameraPreference = {
       facingMode: 'environment',
       deviceId: ''
@@ -1007,8 +843,6 @@
     });
 
     function clearLoadedVideoState() {
-      const _clvStack = new Error().stack.split('\n').slice(1,6).join(' | ');
-      dbgLog('[clearLoadedVideoState] CALLED! videoFileUrl=' + (videoFileUrl ? 'YES' : 'null') + ' phoneFlowView=' + phoneFlowView + ' | stack: ' + _clvStack);
       const nextState = clearVideoRuntimeState({
         videoElement,
         videoFrameCallbackHandle,
@@ -1045,47 +879,27 @@
     function clearAnalyzedPreviewState() {
       analyzedPreviewUrl = revokePreviewUrl(analyzedPreviewUrl);
       analyzedPreviewBlob = null;
+      pendingVideoShareMode = null;
       analyzedPreviewMimeType = '';
       skeletonPreview = null;
     }
 
     function syncPhoneVideoPreviews() {
-      const originalPreview = document.getElementById('phone-original-preview');
-      const originalEmpty = document.getElementById('phone-original-preview-empty');
-      const analyzedPreview = document.getElementById('phone-analyzed-preview');
-      const analyzedEmpty = document.getElementById('phone-analyzed-preview-empty');
+      for (const [type, url] of [['original', originalPreviewUrl], ['analyzed', analyzedPreviewUrl]]) {
+        const preview = workflowEl('phone-' + type + '-preview');
+        const card = workflowEl('phone-' + type + '-card');
+        const view = type === 'original' ? 'capture' : 'results';
+        const show = Boolean(url && deviceMode === 'phone' && !isAnalyzing && phoneFlowView === view);
+        card.hidden = !show;
 
-      const syncPreviewElement = (previewElement, emptyElement, previewUrl) => {
-        if (!previewElement) return;
-
-        const hasPreview = Boolean(previewUrl);
-        const currentSrc = previewElement.currentSrc || previewElement.src || '';
-        const shouldUpdateSrc = hasPreview && currentSrc !== previewUrl;
-
-        if (shouldUpdateSrc) {
-          const wasPlaying = !previewElement.paused && !previewElement.ended;
-          previewElement.src = previewUrl;
-          if (wasPlaying) {
-            previewElement.play().catch(() => {
-              // Ignore autoplay policy errors on mobile browsers.
-            });
-          }
+        // Keep the same preview source while returning to an already-loaded video.
+        if (url && preview.getAttribute('src') !== url) preview.src = url;
+        if (!url && preview.hasAttribute('src')) {
+          preview.removeAttribute('src');
+          preview.load();
         }
-
-        if (!hasPreview && currentSrc) {
-          previewElement.pause();
-          previewElement.removeAttribute('src');
-          previewElement.load();
-        }
-
-        if (emptyElement) {
-          emptyElement.style.display = hasPreview ? 'none' : 'block';
-        }
-        previewElement.style.display = hasPreview ? 'block' : 'none';
-      };
-
-      syncPreviewElement(originalPreview, originalEmpty, originalPreviewUrl);
-      syncPreviewElement(analyzedPreview, analyzedEmpty, analyzedPreviewUrl);
+        if (!show && !preview.paused) preview.pause();
+      }
     }
 
     function getAnalysisSourceMode() {
@@ -1168,7 +982,7 @@
       try {
         return await sessionStorage.saveSession(sessionData, {
           onStorageWarning: () => {
-            showNotification('ストレージ容量が80%を超えています', 'error');
+            showNotification('このブラウザの保存容量が少なくなっています。不要な記録は履歴から削除できます。', 'warning');
           }
         });
       } catch (error) {
@@ -1186,7 +1000,7 @@
         await pendingPersistence;
         await sessionStorage.clearAllData();
         clearAppPreferences();
-        try { sessionStorageDebugClear(); } catch (_) {}
+        try { window.sessionStorage.removeItem('gait_dbg_log'); } catch (_) {}
         releaseCamera();
         clearLoadedVideoState();
         originalPreviewUrl = null;
@@ -1209,11 +1023,6 @@
         clearingData = false;
         syncWorkflowUi();
       }
-    }
-
-    function sessionStorageDebugClear() {
-      _dbgLines = [];
-      window.sessionStorage.removeItem(_DBG_SS_KEY);
     }
 
     async function openDataSettingsMenu() {
@@ -1265,12 +1074,10 @@
       document.getElementById('btn-save-analyzed-video').disabled = true;
       clearAnalyzedPreviewState();
       syncPhoneVideoPreviews();
-      syncPhoneQuickActions();
+      syncPhoneStageActions();
     }
 
     function prepareForNewCaptureSession({ resetCharts = false } = {}) {
-      const _stack = new Error().stack.split('\n').slice(1,6).join(' | ');
-      dbgLog('[prepareForNewCapture] called! phoneFlowView: ' + phoneFlowView + ' → capture | stack: ' + _stack);
       phoneFlowView = 'capture';
       if (!isAnalyzing) clearCompletedResult();
       resetAnalysisOutputButtons();
@@ -1281,71 +1088,46 @@
       syncDeviceModeUi();
     }
 
-    function syncPhoneQuickActions() {
-      const state = getPhoneQuickActionDisabledState({
-        analyzedVideoDisabled: document.getElementById('btn-save-analyzed-video').disabled,
-        reportDisabled: document.getElementById('btn-report').disabled,
-        csvDisabled: document.getElementById('btn-csv').disabled
-      });
-
-      applyPhoneQuickActionState({
-        documentRef: document,
-        state
-      });
-
-      syncPhoneStageActions(state);
-    }
-
-    function syncPhoneStageActions(quickActionState = null) {
+    function syncPhoneStageActions() {
       syncWorkflowUi();
-      const state = quickActionState || getPhoneQuickActionDisabledState({
-        analyzedVideoDisabled: document.getElementById('btn-save-analyzed-video').disabled,
-        reportDisabled: document.getElementById('btn-report').disabled,
-        csvDisabled: document.getElementById('btn-csv').disabled
-      });
+      const canChooseVideo = !(isAnalyzing || isRecording || isLoadingVideo || isGeneratingAnalyzedPreview || isHandlingRecordAction);
+      const hasSource = Boolean(videoFileUrl || videoElement.srcObject);
+      const choose = workflowEl('btn-phone-stage-video');
+      const analyze = workflowEl('btn-phone-stage-analyze');
+      choose.disabled = !canChooseVideo;
+      const chooseLabel = isLoadingVideo ? '動画を読み込み中…' : hasSource ? '動画を変更' : '動画を選ぶ・撮る';
+      if (choose.textContent !== chooseLabel) choose.textContent = chooseLabel;
+      choose.classList.toggle('primary-action', !hasSource);
+      analyze.hidden = !hasSource;
+      analyze.disabled = !canChooseVideo || isStartingAnalysis;
+      const analyzeLabel = isStartingAnalysis ? '解析を準備中…' : '解析する';
+      if (analyze.textContent !== analyzeLabel) analyze.textContent = analyzeLabel;
+      analyze.classList.toggle('primary-action', hasSource);
 
-      const stagePanel = document.getElementById('phone-stage-panel');
-      const videoButton = document.getElementById('btn-phone-stage-video');
-      const analyzeButton = document.getElementById('btn-phone-stage-analyze');
-      const saveButton = document.getElementById('btn-phone-stage-save');
-      const reportButton = document.getElementById('btn-phone-stage-report');
-      const csvButton = document.getElementById('btn-phone-stage-csv');
-
-      if (!stagePanel) return;
-      stagePanel.classList.toggle('hidden-panel', deviceMode !== 'phone');
-
-      if (videoButton) videoButton.disabled = isAnalyzing || isRecording || isLoadingVideo || isGeneratingAnalyzedPreview || isHandlingRecordAction;
-      if (analyzeButton) {
-        const sourceMode = getAnalysisSourceMode();
-        const hasSource = sourceMode === 'video'
-          ? Boolean(videoFileUrl)
-          : Boolean(videoElement.srcObject);
-        const canStart = !isAnalyzing && !isLoadingVideo && !isGeneratingAnalyzedPreview && !isHandlingRecordAction && hasSource;
-        const canStop = isAnalyzing;
-        analyzeButton.disabled = !(canStart || canStop);
-        analyzeButton.textContent = isGeneratingAnalyzedPreview
-          ? '⏳ 解析プレビュー生成中'
-          : (canStop ? '⏹ 解析停止' : '▶️ 解析開始');
+      for (const [phone, desktop] of [['report', 'report'], ['csv', 'csv'], ['save', 'save-analyzed-video']]) {
+        const available = !workflowEl('btn-' + desktop).disabled;
+        const button = workflowEl('btn-phone-stage-' + phone);
+        button.hidden = !available;
+        button.disabled = !available || analysisBusy();
       }
-      const exportBusy = isGeneratingAnalyzedPreview || isSavingAnalyzedVideo;
-      const quickVideoButton = document.getElementById('btn-phone-analyzed-video');
-      saveButton.disabled = quickVideoButton.disabled = state.analyzedVideoDisabled || exportBusy;
-      syncVideoShareLabels({ exportDisabled: state.analyzedVideoDisabled, exportBusy, saveButton, quickVideoButton });
-      if (reportButton) reportButton.disabled = state.reportDisabled;
-      if (csvButton) csvButton.disabled = state.csvDisabled;
+      syncVideoShareLabels();
     }
 
-    function syncVideoShareLabels({ exportDisabled, exportBusy, saveButton, quickVideoButton }) {
-      if (!_isIOSShareAvailable) return;
+    function syncVideoShareLabels() {
+      const busy = isGeneratingAnalyzedPreview || isSavingAnalyzedVideo;
+      const available = !workflowEl('btn-save-analyzed-video').disabled;
       const { label, instructions } = getVideoSharePresentation({
-        ready: isAnalyzedVideoReady(), busy: exportBusy, available: !exportDisabled
+        ready: Boolean(pendingVideoShareMode), busy, available
       });
-      for (const button of [saveButton, quickVideoButton, workflowEl('btn-save-analyzed-video')]) {
-        if (button.textContent !== label) button.textContent = label;
+      const text = _isIOSShareAvailable && (busy || pendingVideoShareMode) ? label : '解析動画を保存';
+      for (const id of ['btn-phone-stage-save', 'btn-save-analyzed-video']) {
+        const button = workflowEl(id);
+        if (button.textContent !== text) button.textContent = text;
       }
       for (const id of ['phone-video-share-instructions', 'video-share-instructions']) {
         const element = workflowEl(id);
-        if (element.textContent !== instructions) element.textContent = instructions;
+        const message = _isIOSShareAvailable ? instructions : '';
+        if (element.textContent !== message) element.textContent = message;
       }
     }
 
@@ -1361,45 +1143,14 @@
       const phoneFlowState = getPhoneFlowState({
         deviceMode,
         currentView: phoneFlowView,
-        hasAnalysisData: analysisData.length > 0,
         isAnalyzing,
-        analysisPoints: analysisData.length,
-        stepCount: isAnalyzing ? null : gaitEvents.length,
-        hasVideoFile: !!videoFileUrl
+        hasCamera: Boolean(videoElement.srcObject),
+        hasVideoFile: Boolean(videoFileUrl)
       });
-      // syncUI は解析中に 18ms 間隔で呼ばれるため、isAnalyzing=true 中はログを省略する
-      // 状態遷移（phoneFlowView/isAnalyzing/hasVideoFile の変化）のみ記録する
-      const _syncUiStateKey = deviceMode+'|'+phoneFlowView+'|'+isAnalyzing+'|'+!!videoFileUrl;
-      if (typeof window._lastSyncUiStateKey === 'undefined' || window._lastSyncUiStateKey !== _syncUiStateKey) {
-        window._lastSyncUiStateKey = _syncUiStateKey;
-        dbgLog('[syncUI] mode=' + deviceMode + ' phoneFlowView=' + phoneFlowView + ' view=' + phoneFlowState.view + ' analysisData=' + analysisData.length + ' isAnalyzing=' + isAnalyzing + ' hasVideoFile=' + !!videoFileUrl);
-      }
-      // if (deviceMode === 'phone') enableDebugPanel(); // デバッグパネルボタン非表示（本番）
-      chartsVisibleOnPhone = phoneFlowState.chartsVisible;
-      applyPhoneFlowUi({
-        documentRef: document,
-        state: phoneFlowState
-      });
+      applyPhoneFlowUi({ documentRef: document, state: phoneFlowState });
       syncPhoneVideoPreviews();
-      syncPhoneQuickActions();
-      return applyDeviceModeUi({
-        documentRef: document,
-        deviceMode,
-        chartsVisibleOnPhone
-      });
-    }
-
-    function updateFPS() {
-      fpsCounter++;
-      const now = performance.now();
-      const elapsed = now - fpsStartTime;
-      if (elapsed >= 1000) {
-        const fps = Math.round((fpsCounter * 1000) / elapsed);
-        fpsDisplay.textContent = 'FPS: ' + fps;
-        fpsDisplay.style.color = fps >= 20 ? '#10b981' : fps >= 10 ? '#f59e0b' : '#ef4444';
-        fpsCounter = 0;
-        fpsStartTime = now;
-      }
+      syncPhoneStageActions();
+      return applyDeviceModeUi({ documentRef: document, deviceMode });
     }
 
     function resizeCanvas() {
@@ -1661,11 +1412,10 @@
         }
 
         lastDetectForVideoTimestamp = -1;
-        showNotification('MediaPipe初期化完了', 'success');
         return true;
       } catch (error) {
         console.error('[MediaPipe] ❌ Initialization error:', error);
-        showNotification('MediaPipeの初期化に失敗しました。ページを再読み込みしてください。', 'error');
+        showNotification('解析を準備できませんでした。通信を確認し、ページを開き直してください。', 'error');
         throw createAppError('POSE_INIT_FAILED', 'MediaPipeの初期化に失敗しました。', error);
       }
     }
@@ -1827,6 +1577,7 @@
         videoElement = candidate;
         mediaStream = stream;
         adopted = true;
+        syncDeviceModeUi();
         cameraTimestampOffset = getAnalysisTimestampOffset(Math.floor(performance.now()), lastDetectForVideoTimestamp);
         await refreshCameraOptions();
         resizeCanvas();
@@ -1997,7 +1748,6 @@
           syncDeviceModeUi();
           resizeCanvas();
           startCameraPreview();
-          showNotification('動画を読み込みました。', 'success');
         } catch (error) {
           if (error?.code !== 'POSE_INIT_FAILED') {
             showNotification('動画を読み込めませんでした。MP4または端末で再生できる動画をお試しください。', 'error');
@@ -2053,7 +1803,6 @@
     });
 
     function getSelectedVideoRange() { return captureSetup.getRange(); }
-    function getSelectedVideoExportMode() { return captureSetup.getExportMode(); }
 
     function syncVideoSetup() {
       captureSetup.update(videoFileUrl, videoElement.duration);
@@ -2076,8 +1825,6 @@
       contactFrames = [];
       observationStartMs = null;
       saveState = '';
-      captureSetup.resetExportMode();
-      workflowEl('quick-video-export-mode').value = 'skeleton';
       syncWorkflowUi();
     }
 
@@ -2088,14 +1835,17 @@
       workflowEl('btn-capture-setup').disabled = busy;
       workflowEl('btn-result-review').disabled = busy || !completedResult;
       workflowEl('btn-cancel-video-export').hidden = !isGeneratingAnalyzedPreview;
-      workflowEl('workflow-export-select').hidden = !completedResult?.url || isAnalyzing;
-      workflowEl('quick-video-export-mode').disabled = busy;
-      workflowEl('workflow-save-status').textContent = saveState;
+      const status = workflowEl('workflow-save-status');
+      if (status.textContent !== saveState) status.textContent = saveState;
+      workflowEl('workflow-status').hidden = deviceMode === 'phone' && !saveState && !isGeneratingAnalyzedPreview;
+      workflowEl('btn-result-review').hidden = deviceMode === 'phone' && !completedResult;
+      workflowEl('btn-phone-last-result').hidden = !completedResult;
+      workflowEl('btn-phone-last-result').disabled = busy;
+      workflowEl('btn-phone-stage-back').disabled = isGeneratingAnalyzedPreview || isSavingAnalyzedVideo;
+      workflowEl('btn-capture-setup').hidden = deviceMode === 'phone' && !videoFileUrl && !videoElement.srcObject;
       workflowEl('btn-phone-stop').disabled = !isAnalyzing;
       for (const id of ['btn-frontal', 'btn-sagittal', 'btn-video', 'camera-select']) workflowEl(id).disabled = busy;
       workflowEl('btn-camera').disabled = isStartingAnalysis || isCameraStarting || isLoadingVideo || isGeneratingAnalyzedPreview || clearingData;
-      workflowEl('btn-settings').disabled = busy;
-      workflowEl('btn-phone-stage-settings').disabled = busy;
     }
 
     function refreshAnalysisProgress() {
@@ -2166,12 +1916,12 @@
     function persistResult(result, { update = false } = {}) {
       if (!result.context.persist || (update && !result.storageId)) return Promise.resolve();
       const record = buildResultRecord(result);
-      saveState = '端末内に保存中…';
+      saveState = '履歴に保存中…';
       syncWorkflowUi();
       const save = async () => {
         try {
           result.storageId = update ? await sessionStorage.updateSession(record) : await saveSession(record);
-          if (completedResult === result) saveState = 'このブラウザに保存済み';
+          if (completedResult === result) saveState = '履歴に保存しました';
         } catch (error) {
           console.error('[Storage] Save failed:', error);
           if (completedResult === result) saveState = update
@@ -2233,9 +1983,9 @@
         updateGaitMeasurements(result, result.automaticEvents);
         analysisData = result.frames;
         completedResult = result;
-        saveState = currentSession.persist ? '保存を準備中…' : '今回は端末内に保存しません';
+        saveState = currentSession.persist ? '保存を準備中…' : '今回の結果は履歴に保存しません';
       } else {
-        saveState = '有効な骨格データがありません。全身が映る区間を選んでください。';
+        saveState = '歩行を読み取れませんでした。頭から足先まで映る区間を選んでください。';
       }
       contactFrames = [];
       stopAllProcessing();
@@ -2316,7 +2066,7 @@
       try {
 
         if (!poseLandmarker) {
-          showNotification('MediaPipeが初期化されていません', 'error');
+          showNotification('解析を準備できませんでした。ページを開き直してください。', 'error');
           return false;
         }
 
@@ -2339,12 +2089,10 @@
         // 呼ぶと MediaPipe に同時2本の推論が走り結果が混在する（特に GPU バックエンド）。
         // 最大300ms待つ。処理が重なりそうなら解析の開始を見送り、再操作を案内する。
         if (isPreviewDetecting) {
-          dbgLog('[startAnalysis] waiting for preview detectForVideo to finish...');
           const waitStart = Date.now();
           while (isPreviewDetecting && Date.now() - waitStart < 300) {
             await new Promise(resolve => setTimeout(resolve, 16));
           }
-          dbgLog('[startAnalysis] preview detect wait done. isPreviewDetecting=' + isPreviewDetecting);
         }
 
         if (isPreviewDetecting) {
@@ -2407,11 +2155,8 @@
             canvasElement.width  !== pxW || canvasElement.height !== pxH
           );
           if (needsReset) {
-            const prevW = canvasElement.width;
-            const prevH = canvasElement.height;
             canvasElement.width  = pxW;
             canvasElement.height = pxH;
-            dbgLog('[startAnalysis] canvas size mismatch (container hidden) — forced to ' + pxW + 'x' + pxH + ' from video ' + vW + 'x' + vH + ' (was ' + prevW + 'x' + prevH + ')');
           }
         }
 
@@ -2535,7 +2280,7 @@
           const rect = calcVideoDrawRect(analysisCanvasW, analysisCanvasH, videoWidth, videoHeight);
           if (videoFrameCallbackHandle !== null) videoElement.cancelVideoFrameCallback?.(videoFrameCallbackHandle);
           videoFrameCallbackHandle = null;
-          saveState = '動画の先頭で足元を再追跡中…';
+          saveState = '解析を仕上げています…';
           syncWorkflowUi();
           const timestamps = new Set(contactFrames.slice(0, plan.endIndex + 1).map(frame => frame.timestamp));
           const retryEndSec = (contactFrames[plan.endIndex].timestamp - mpTimestampOffset) / 1000;
@@ -2740,7 +2485,6 @@
               scheduledChartAt = timestamp;
             }
             prevTimestamp = timestamp;
-            updateFPS();
           } catch (error) {
             legTracker.reset();
             footAngleRefiner?.reset();
@@ -2779,7 +2523,6 @@
     }
 
     function stopAllProcessing() {
-      dbgLog('[stopAllProcessing] isAnalyzing=' + isAnalyzing + ' videoFileUrl=' + (videoFileUrl ? 'YES' : 'null') + ' analysisData=' + analysisData.length + ' onended=' + (videoElement.onended ? 'set' : 'null'));
       isAnalyzing = false;
       analysisVideoAbortController?.abort();
       analysisVideoAbortController = null;
@@ -2809,7 +2552,6 @@
       //   onended=null にしておくことで不要なコールバックそのものを防ぐ）
       if (videoElement) {
         videoElement.onended = null;
-        dbgLog('[stopAllProcessing] onended cleared');
       }
 
       // For video-file mode: always pause the video immediately when analysis stops.
@@ -2868,7 +2610,7 @@
         hasVideoSource: !!videoFileUrl
       });
       // UI の同期を必ず行い、phone モードのボタン状態も更新する
-      syncPhoneQuickActions();
+      syncPhoneStageActions();
       syncOrientationWarning();
     }
 
@@ -3032,7 +2774,7 @@
       const range = normalizeVideoRange(analysisVideoRange ?? undefined, videoElement.duration);
       if (!range) throw new Error('出力できる解析区間がありません。');
       if (range.endSec - range.startSec > 300) {
-        throw new Error('解析動画は最大5分です。区間を短くして再解析してください。');
+        throw createAppError('VIDEO_EXPORT_RANGE_TOO_LONG', '解析動画は最大5分です。区間を短くして再解析してください。');
       }
       const exportFps = sourceFrameRateSampler.getRate();
       const exportFrames = buildExportFrames({ range, fps: exportFps, analysisVideoStartMs, analysisData });
@@ -3083,7 +2825,6 @@
         const exportW = Math.max(2, Math.round(rawExportW * exportScale));
         const exportH = Math.max(2, Math.round(rawExportH * exportScale));
         if (exportScale < 1) {
-          dbgLog('[renderBlob] canvas scaled for iOS: ' + rawExportW + 'x' + rawExportH + ' → ' + exportW + 'x' + exportH + ' (scale=' + exportScale.toFixed(3) + ')');
         }
         exportCanvas.width  = exportW;
         exportCanvas.height = exportH;
@@ -3423,7 +3164,6 @@
           };
 
           if (selectedCodec) {
-            dbgLog('[renderBlob] pipeline START. codec=' + selectedCodec.type + ' frames=' + analysisFrameCount + ' phoneFlowView=' + phoneFlowView);
             let encoder;
             try {
               // ── muxer セットアップ ──────────────────────────────────────────
@@ -3540,7 +3280,6 @@
             } catch (pipelineErr) {
               signal.throwIfAborted();
               console.warn('[Export pipeline] failed:', pipelineErr.message ?? pipelineErr, '— falling back to MediaRecorder');
-              dbgLog('[renderBlob] pipeline FAILED: ' + (pipelineErr.message ?? pipelineErr) + ' phoneFlowView=' + phoneFlowView);
               _wcCodecCache = null;
               exportBlob = null;
             } finally {
@@ -3548,7 +3287,6 @@
             }
           }
 
-          dbgLog('[renderBlob] WebCodecs phase done. exportBlob=' + !!exportBlob + ' phoneFlowView=' + phoneFlowView);
         }
 
         if (!exportBlob) {
@@ -3614,7 +3352,7 @@
       }
     }
 
-    function isAnalyzedVideoReady(mode = getSelectedVideoExportMode()) {
+    function isAnalyzedVideoReady(mode) {
       return mode === 'skeleton' ? Boolean(skeletonPreview) : Boolean(analyzedPreviewBlob && analyzedPreviewUrl);
     }
 
@@ -3636,14 +3374,22 @@
       return result;
     }
 
-    async function saveAnalyzedVideo() {
+    function openAnalyzedVideoSave() {
       if (isSavingAnalyzedVideo || isGeneratingAnalyzedPreview) return;
-      const mode = getSelectedVideoExportMode();
+      if (pendingVideoShareMode) {
+        void saveAnalyzedVideo(pendingVideoShareMode);
+      } else {
+        workflowEl('video-export-options').showModal();
+      }
+    }
+
+    async function saveAnalyzedVideo(mode) {
+      if (isSavingAnalyzedVideo || isGeneratingAnalyzedPreview) return;
       const patient = currentSession?.patientId;
       const date = new Date(analysisStartEpochMs);
       const ready = isAnalyzedVideoReady(mode);
       isSavingAnalyzedVideo = true;
-      syncPhoneQuickActions();
+      syncPhoneStageActions();
       const progress = ready ? null : showPersistentProgressNotification('解析動画を生成中');
       try {
         const { blob, mimeType } = await ensureAnalyzedPreviewReady({
@@ -3651,24 +3397,26 @@
           onProgress: pct => progress?.setProgress(pct)
         });
         if (!ready && _isIOSShareAvailable) {
-          progress?.finish('解析動画を生成しました。「共有・保存を開く」をタップしてください。');
+          pendingVideoShareMode = mode;
+          progress?.dismiss();
           return;
         }
         progress?.dismiss();
         const filename = buildAnalyzedVideoFilename({ patientId: patient, mimeType, date, mode });
         const result = await shareOrDownloadBlob({ blob, filename });
-        showNotification(result === 'shared' ? '共有メニューの操作が完了しました。' : '解析動画のダウンロードを開始しました。', 'success');
+        pendingVideoShareMode = null;
+        if (result !== 'shared') showNotification('解析動画のダウンロードを開始しました。', 'success');
       } catch (error) {
         progress?.dismiss();
-        if (error?.name === 'AbortError') {
-          showNotification('操作をキャンセルしました。', 'info');
-        } else {
+        pendingVideoShareMode = null;
+        if (error?.name !== 'AbortError') {
           console.warn('[Export] Unable to generate or save video:', error);
-          showNotification('解析動画を保存できませんでした。' + (error.message || ''), 'error');
+          showNotification(error?.code === 'VIDEO_EXPORT_RANGE_TOO_LONG' ? error.message
+            : '解析動画を保存できませんでした。もう一度お試しください。', 'error');
         }
       } finally {
         isSavingAnalyzedVideo = false;
-        syncPhoneQuickActions();
+        syncPhoneStageActions();
       }
     }
 
@@ -3685,7 +3433,7 @@
         filename: buildCsvExportFilename({ patientId: result.context.patientId, date: new Date(result.context.timestamp) }),
         revokeDelayMs: 1000
       });
-      showNotification('CSVエクスポート完了', 'success');
+      showNotification('CSVのダウンロードを開始しました。', 'success');
     }
 
     let reportSession = null;
@@ -3705,7 +3453,7 @@
       button.hidden = Boolean(preparedReportPdf?.previewUrl);
       button.textContent = isSavingPdf
         ? (preparedReportPdf ? '共有を準備中…' : 'PDFを作成中…')
-        : preparedReportPdf?.shareFile ? 'PDFを共有・保存' : '💾 PDF保存';
+        : preparedReportPdf?.shareFile ? 'PDFを共有・保存' : 'PDFを保存';
       preview.hidden = !preparedReportPdf?.previewUrl;
       if (preview.hidden) preview.removeAttribute('href');
       else preview.href = preparedReportPdf.previewUrl;
@@ -3735,9 +3483,9 @@
       syncWorkflowUi();
       try {
         if (preparedReportPdf?.shareFile) {
-          showReportPdfStatus('共有画面で「ファイルに保存」などを選んでください。');
+          showReportPdfStatus('端末に残すには「“ファイル”に保存」を選んでください。');
           const outcome = await sharePdfFile({ file: preparedReportPdf.shareFile });
-          if (outcome === 'shared') showReportPdfStatus('共有画面の操作が完了しました。');
+          if (outcome === 'shared') showReportPdfStatus('');
           else if (outcome === 'cancelled') showReportPdfStatus('共有をキャンセルしました。PDFを共有・保存し直せます。');
           else offerPdfInNewTab();
           return;
@@ -3746,14 +3494,16 @@
 
         const { jsPDF } = window.jspdf ?? {};
         if (!jsPDF || typeof window.html2canvas !== 'function') {
-          throw new Error('PDF保存用ライブラリを読み込めませんでした。接続を確認してください。');
+          throw createAppError('PDF_TOOLS_UNAVAILABLE', 'PDFを準備できませんでした。通信を確認し、ページを開き直してください。');
         }
         showReportPdfStatus('PDFを作成中…');
         const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
         await addReportPagesToPdf({
           pdf, documentRef: document,
-          title: workflowEl('report-title').textContent,
-          reportHTML: buildReportHtml(summary),
+          title: 'Gait VISION forPT 歩行分析レポート',
+          reportHTML: buildReportHtml(summary, {
+            conditions: result.context.conditions, range: result.range, completion: result.completion
+          }),
           renderCharts: (container, charts) => renderReportCharts(result, { container, charts, paper: true }),
           capture: window.html2canvas
         });
@@ -3765,7 +3515,7 @@
           const shareFile = createPdfShareFile({ blob, filename });
           preparedReportPdf = { blob, shareFile, summary };
           if (shareFile) {
-            showReportPdfStatus('PDFを用意しました。「PDFを共有・保存」をタップし、共有画面で「ファイルに保存」などを選んでください。');
+            showReportPdfStatus('「PDFを共有・保存」をタップし、「“ファイル”に保存」を選んでください。');
           } else {
             offerPdfInNewTab();
           }
@@ -3776,7 +3526,8 @@
       } catch (error) {
         console.error('[PDF] Export failed:', error);
         clearPreparedReportPdf();
-        showReportPdfStatus(error.message || 'PDFを保存できませんでした。');
+        showReportPdfStatus(error?.code === 'PDF_TOOLS_UNAVAILABLE' ? error.message
+          : 'PDFを保存できませんでした。もう一度お試しください。');
       } finally {
         isSavingPdf = false;
         syncReportPdfControls();
@@ -3862,7 +3613,12 @@
       reportSession = completedResult;
       if (preparedReportPdf?.summary !== reportSession.summary) clearPreparedReportPdf();
       while (reportCharts.length) reportCharts.pop().destroy();
-      setReportHtml({ documentRef: document, reportHTML: buildReportHtml(reportSession.summary) });
+      setReportHtml({
+        documentRef: document,
+        reportHTML: buildReportHtml(reportSession.summary, {
+          conditions: reportSession.context.conditions, range: reportSession.range, completion: reportSession.completion
+        })
+      });
       openReportModal({ documentRef: document });
       try { renderReportCharts(reportSession); }
       catch (error) {
@@ -3922,7 +3678,6 @@
       persistPatientId({ patientId });
       document.getElementById('patient-display').textContent = formatPatientDisplay(patientId);
       syncWorkflowUi();
-      showNotification('対象者IDを変更しました', 'success');
     });
 
     patientSubmitBtn.addEventListener('click', async () => {
@@ -3935,7 +3690,7 @@
       patientId = patientIdInput.value.trim();
       persistPatientId({ patientId });
       document.getElementById('patient-display').textContent = formatPatientDisplay(patientId);
-      showMainApp({ documentRef: document, fpsDisplay });
+      showMainApp({ documentRef: document });
       try {
         chartController.initCharts();
         resizeCanvas();
@@ -3944,7 +3699,7 @@
       } catch (error) {
         console.error('Init error:', error);
         if (error?.code !== 'POSE_INIT_FAILED') {
-          showNotification('初期化エラー', 'error');
+          showNotification('解析画面を準備できませんでした。ページを開き直してください。', 'error');
         }
       }
     });
@@ -3958,7 +3713,6 @@
         currentPlane
       });
       syncOrientationWarning();
-      showNotification('前額面モード', 'success');
     });
 
     document.getElementById('btn-sagittal').addEventListener('click', () => {
@@ -3970,7 +3724,6 @@
         currentPlane
       });
       syncOrientationWarning();
-      showNotification('矢状面モード', 'success');
     });
 
     document.getElementById('btn-camera').addEventListener('click', async () => {
@@ -4039,16 +3792,17 @@
     workflowEl('btn-phone-stop').addEventListener('click', () => { void completeAnalysis({ reason: 'stopped' }); });
     workflowEl('btn-session-history').addEventListener('click', openDataSettingsMenu);
     workflowEl('btn-cancel-video-export').addEventListener('click', () => cancelAnalyzedVideoGeneration());
-    for (const id of ['video-export-mode', 'quick-video-export-mode']) {
-      workflowEl(id).addEventListener('change', event => {
-        workflowEl('video-export-mode').value = workflowEl('quick-video-export-mode').value = event.target.value;
-        syncPhoneQuickActions();
+    const videoExportOptions = workflowEl('video-export-options');
+    for (const button of videoExportOptions.querySelectorAll('button[type="button"]')) {
+      button.addEventListener('click', () => {
+        videoExportOptions.close();
+        void saveAnalyzedVideo(button.value);
       });
     }
 
     document.getElementById('btn-save-recording').addEventListener('click', saveRecordedVideo);
     document.getElementById('btn-discard-recording').addEventListener('click', discardRecordedVideo);
-    document.getElementById('btn-save-analyzed-video').addEventListener('click', saveAnalyzedVideo);
+    document.getElementById('btn-save-analyzed-video').addEventListener('click', openAnalyzedVideoSave);
     document.getElementById('btn-report-print').addEventListener('click', () => window.print());
     window.addEventListener('beforeprint', () => { if (reportSession && workflowEl('report-modal').classList.contains('show')) prepareReportForPrint({ documentRef: document }); });
     window.addEventListener('afterprint', () => clearPrintedReport({ documentRef: document }));
@@ -4059,31 +3813,27 @@
 
     document.getElementById('btn-csv').addEventListener('click', exportCSV);
     document.getElementById('btn-report').addEventListener('click', generateReport);
-    document.getElementById('btn-phone-analyzed-video').addEventListener('click', saveAnalyzedVideo);
-    document.getElementById('btn-phone-csv').addEventListener('click', exportCSV);
-    document.getElementById('btn-phone-report').addEventListener('click', generateReport);
     document.getElementById('btn-phone-stage-video').addEventListener('click', () => {
       loadVideoFile();
     });
     document.getElementById('btn-phone-stage-analyze').addEventListener('click', handleRecordAction);
-    document.getElementById('btn-phone-stage-save').addEventListener('click', saveAnalyzedVideo);
+    document.getElementById('btn-phone-stage-save').addEventListener('click', openAnalyzedVideoSave);
     document.getElementById('btn-phone-stage-report').addEventListener('click', generateReport);
     document.getElementById('btn-phone-stage-csv').addEventListener('click', exportCSV);
-    document.getElementById('btn-phone-stage-settings').addEventListener('click', openDataSettingsMenu);
     document.getElementById('btn-phone-stage-back').addEventListener('click', () => {
       phoneFlowView = 'capture';
       syncDeviceModeUi();
     });
+    workflowEl('btn-phone-last-result').addEventListener('click', () => {
+      phoneFlowView = 'results';
+      syncDeviceModeUi();
+    });
     document.getElementById('btn-reset-charts').addEventListener('click', () => chartController.resetCharts());
-    document.getElementById('btn-settings').addEventListener('click', openDataSettingsMenu);
 
     // ── 指標ガイドモーダル ─────────────────────────────────────────────────
     const openGuide = () => openGuideModal({ documentRef: document });
     document.getElementById('btn-guide').addEventListener('click', openGuide);
     document.getElementById('btn-guide-close').addEventListener('click', () => closeGuideModal({ documentRef: document }));
-    // スマホ版ステージパネルのガイドボタン
-    const phoneGuideBtn = document.getElementById('btn-phone-stage-guide');
-    if (phoneGuideBtn) phoneGuideBtn.addEventListener('click', openGuide);
     // モーダル外クリックで閉じる
     document.getElementById('guide-modal').addEventListener('click', (e) => {
       if (e.target.id === 'guide-modal') closeGuideModal({ documentRef: document });
@@ -4124,14 +3874,6 @@
       }
     });
 
-    toggleChartsButton.addEventListener('click', () => {
-      if (deviceMode !== 'phone') {
-        return;
-      }
-      phoneFlowView = phoneFlowView === 'results' ? 'capture' : 'results';
-      syncDeviceModeUi();
-    });
-
     registerAppServiceWorker({
       windowRef: window,
       navigatorRef: navigator,
@@ -4152,9 +3894,6 @@
     window.addEventListener('orientationchange', handleViewportChange);
     window.visualViewport?.addEventListener('resize', handleViewportChange);
 
-    window.addEventListener('online', () => {
-      showNotification('オンラインに復帰しました', 'success');
-    });
 
     window.addEventListener('offline', () => {
       showNotification('接続が切れました。再読み込みや一部の出力にはインターネット接続が必要です。', 'info');

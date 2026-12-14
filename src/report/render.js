@@ -1,4 +1,5 @@
-import { formatCalibration, formatContactCoverage, formatCoverage, formatStepDirection, formatSymmetryBasis, temporalUnavailableText } from './quality.js';
+import { MAX_OBSERVATION_GAP_MS } from '../analysis/gaitQuality.js';
+import { formatCalibration, formatStepDirection, formatSymmetryBasis, temporalUnavailableText } from './quality.js';
 import { renderFrontalPrimaryMetrics } from './templates/frontal.js';
 import { renderSagittalPrimaryMetrics } from './templates/sagittal.js';
 
@@ -18,31 +19,58 @@ function renderPrimaryMetrics(summary) {
     : renderSagittalPrimaryMetrics(summary);
 }
 
-function renderFootTrackingNote(summary) {
-  const left = summary.qualityMetrics?.leftAnkle?.trackingExcludedFrames || 0;
-  const right = summary.qualityMetrics?.rightAnkle?.trackingExcludedFrames || 0;
-  return left || right
-    ? `<p>足首・足先の追跡が不確かなため、下腿–足部角の集計から左 ${left}・右 ${right} フレームを除外しました。</p>` : '';
+const ANGLE_ROWS = [
+  ['Knee', '膝屈曲角'],
+  ['Hip', '体幹–大腿角'],
+  ['Ankle', '下腿–足部角']
+];
+
+function renderAngleDetails(summary) {
+  const { metricAvailability } = summary;
+  const rows = ANGLE_ROWS.filter(([key]) => metricAvailability['left' + key] || metricAvailability['right' + key]);
+  if (!rows.length) return '';
+  return `
+    <h2>平均角度（参考）</h2>
+    <table class="report-table">
+      <thead>
+        <tr><th scope="col">角度</th><th scope="col">左（°）</th><th scope="col">右（°）</th></tr>
+      </thead>
+      <tbody>
+        ${rows.map(([key, label]) => `
+          <tr>
+            <th scope="row">${label}</th>
+            <td>${renderMetricValueCell(summary['avgLeft' + key], metricAvailability['left' + key])}</td>
+            <td>${renderMetricValueCell(summary['avgRight' + key], metricAvailability['right' + key])}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+    <p>映像上の姿勢点から算出したフレーム平均です。膝の伸展を 0° とします。</p>
+  `;
 }
 
-function renderDetailRows(summary) {
-  return `
-    <tr>
-      <td>膝屈曲角</td>
-      <td>${renderMetricValueCell(summary.avgLeftKnee, summary.metricAvailability.leftKnee)}</td>
-      <td>${renderMetricValueCell(summary.avgRightKnee, summary.metricAvailability.rightKnee)}</td>
-    </tr>
-    <tr>
-      <td>体幹–大腿角</td>
-      <td>${renderMetricValueCell(summary.avgLeftHip, summary.metricAvailability.leftHip)}</td>
-      <td>${renderMetricValueCell(summary.avgRightHip, summary.metricAvailability.rightHip)}</td>
-    </tr>
-    <tr>
-      <td>下腿–足部角</td>
-      <td>${renderMetricValueCell(summary.avgLeftAnkle, summary.metricAvailability.leftAnkle)}</td>
-      <td>${renderMetricValueCell(summary.avgRightAnkle, summary.metricAvailability.rightAnkle)}</td>
-    </tr>
-  `;
+function renderTrackingNote(label, coverage) {
+  if (!Number.isFinite(coverage?.coverageRatio) ||
+      !(coverage.longestUncoveredMs > MAX_OBSERVATION_GAP_MS || coverage.reason)) return '';
+  const text = label + 'を追跡できた時間は解析区間の ' + (coverage.coverageRatio * 100).toFixed(0) + '%';
+  return Number.isFinite(coverage.longestUncoveredMs)
+    ? text + '（最長の欠測 ' + (coverage.longestUncoveredMs / 1000).toFixed(2) + ' 秒）。'
+    : text + 'でした。';
+}
+
+function renderQualityNotes(summary) {
+  const notes = [renderTrackingNote('姿勢', summary.coverage)];
+  if (summary.temporal?.basis !== 'visual' &&
+      (summary.contactCoverage?.coverageRatio < summary.coverage?.coverageRatio || !Number.isFinite(summary.coverage?.coverageRatio))) {
+    notes.push(renderTrackingNote('両足', summary.contactCoverage));
+  }
+  const exclusions = [['leftAnkle', '左'], ['rightAnkle', '右']].flatMap(([key, side]) => {
+    const count = summary.qualityMetrics?.[key]?.trackingExcludedFrames;
+    return Number.isInteger(count) && count > 0 ? [side + ' ' + count] : [];
+  });
+  if (exclusions.length) notes.push('下腿–足部角から追跡が不確かなフレームを除外しました（' + exclusions.join('・') + '）。');
+  const paragraphs = notes.filter(Boolean).map(note => '<p>' + note + '</p>').join('');
+  return paragraphs ? '<h2>計測上の注意</h2>' + paragraphs : '';
 }
 
 export { renderStatusBadge } from './metricCard.js';
@@ -122,30 +150,75 @@ export function applyPdfImageLayout({ pdf, canvas, layout, format = 'PNG', creat
 }
 
 function renderTemporal(summary) {
-  const { temporal } = summary;
-  if (!temporal) return '';
-  const cadenceReason = temporal.cadenceReason ?? temporal.reason;
-  const symmetryReason = temporal.symmetryReason ?? temporal.reason ?? 'insufficient-directions';
-  const symmetryDetail = !summary.metricAvailability.symmetry
-    ? '対称性は未計測です。' + temporalUnavailableText(symmetryReason)
-    : formatSymmetryBasis(temporal);
+  const { metricAvailability, temporal } = summary;
+  const frontal = summary.reportPlane === 'frontal';
+  const cadenceReason = temporal?.cadenceReason ?? temporal?.reason ?? summary.coverage?.reason;
+  const symmetryReason = temporal?.symmetryReason ?? temporal?.reason ?? cadenceReason;
+  const unavailable = new Map();
+  if (!metricAvailability.cadence) unavailable.set(cadenceReason, ['ケイデンス']);
+  if (frontal && !metricAvailability.symmetry) {
+    unavailable.set(symmetryReason, [...(unavailable.get(symmetryReason) ?? []), '対称性']);
+  }
+  const timingNotes = Array.from(unavailable, ([reason, labels]) =>
+    '<p>' + labels.join('・') + 'の未計測理由　' + temporalUnavailableText(reason) + '</p>').join('');
+  const hasDirections = temporal?.leftToRight?.count > 0 || temporal?.rightToLeft?.count > 0;
+  const sameCounts = temporal?.symmetryLeftToRight?.count === temporal?.leftToRight?.count &&
+    temporal?.symmetryRightToLeft?.count === temporal?.rightToLeft?.count;
+  const symmetryBasis = metricAvailability.symmetry && !sameCounts ? formatSymmetryBasis(temporal) : '';
+  if (!hasDirections && !timingNotes) return '';
   return `
-    <h2>接地間隔の集計（${temporal.basis === 'visual' ? '目視計測' : '推定'}）</h2>
-    <p>採用した交互のステップ間隔は ${Number.isInteger(temporal.acceptedIntervals) ? temporal.acceptedIntervals : 0} 区間${summary.metricAvailability.cadence ? '' : '。ケイデンス未計測。' + temporalUnavailableText(cadenceReason)}</p>
-    <table class="report-table">
-      <thead><tr><th scope="col">接地の順序</th><th scope="col">平均時間と採用数（全区間）</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">左接地 → 右接地</th><td>${formatStepDirection(temporal.leftToRight)}</td></tr>
-        <tr><th scope="row">右接地 → 左接地</th><td>${formatStepDirection(temporal.rightToLeft)}</td></tr>
-      </tbody>
-    </table>
-    ${summary.reportPlane === 'frontal' && symmetryDetail ? '<p>' + symmetryDetail + '</p>' : ''}
+    <h2>左右のステップ時間（${temporal?.basis === 'visual' ? '目視計測' : '推定'}）</h2>
+    ${hasDirections ? `
+      <table class="report-table">
+        <thead><tr><th scope="col">接地の順序</th><th scope="col">平均時間・区間数</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">左 → 右</th><td>${formatStepDirection(temporal.leftToRight)}</td></tr>
+          <tr><th scope="row">右 → 左</th><td>${formatStepDirection(temporal.rightToLeft)}</td></tr>
+        </tbody>
+      </table>
+    ` : ''}
+    ${symmetryBasis ? '<p>' + symmetryBasis + '</p>' : ''}
+    ${timingNotes}
   `;
 }
 
-export function buildReportHtml(summary) {
-  const coverageText = formatCoverage(summary.coverage);
-  const contactCoverageText = formatContactCoverage(summary.contactCoverage);
+function renderCaptureMetadata(summary, { conditions, range, completion }) {
+  const items = [];
+  if (completion === 'partial') items.push('中断までの結果');
+  if (summary.captureMode === 'video' && Number.isFinite(range?.startSec) && Number.isFinite(range?.endSec)) {
+    items.push('動画の解析区間 ' + range.startSec.toFixed(2) + '～' + range.endSec.toFixed(2) + ' 秒');
+  } else if (Number.isFinite(summary.durationMs) && summary.durationMs > 0) {
+    items.push('解析時間 ' + (summary.durationMs / 1000).toFixed(2) + ' 秒');
+  }
+  const enteredConditions = [['camera', '撮影位置'], ['footwear', '履物'], ['assistance', '補助具']]
+    .filter(([key]) => typeof conditions?.[key] === 'string' && conditions[key].trim())
+    .map(([key, label]) => label + ' ' + conditions[key]);
+  return [items, enteredConditions].filter(values => values.length)
+    .map(values => '<p>' + escapeHtml(values.join(' ／ ')) + '</p>').join('');
+}
+
+function renderCharts(summary) {
+  const sagittal = summary.reportPlane === 'sagittal';
+  const available = summary.metricAvailability;
+  const angles = sagittal ? [
+    [available.leftKnee || available.rightKnee, 'report-knee-chart'],
+    [available.leftHip || available.rightHip, 'report-hip-chart']
+  ].filter(([visible]) => visible).map(([, id]) =>
+    '<div class="report-chart-box"><canvas id="' + id + '" class="report-chart-mini"></canvas></div>') : [];
+  const angleCharts = angles.length > 1 ? '<div class="report-charts-row">' + angles.join('') + '</div>' : angles.join('');
+  const timeline = available.cadence || (!sagittal && (available.symmetry || available.trunk));
+  return `
+    ${angleCharts ? '<h2>角度の推移</h2>' + angleCharts : ''}
+    ${timeline ? `
+      <h2>${sagittal ? 'ケイデンス' : '歩行指標'}の推移</h2>
+      <div class="report-chart-box">
+        <canvas id="report-timeline-chart" class="report-chart-mini"></canvas>
+      </div>
+    ` : ''}
+  `;
+}
+
+export function buildReportHtml(summary, options = {}) {
   const calibrationText = formatCalibration(summary.speedCalibration);
   return `
     <div class="report-compact">
@@ -155,83 +228,22 @@ export function buildReportHtml(summary) {
           <div class="report-info-value">${escapeHtml(summary.patientId)}</div>
         </div>
         <div class="report-info-item">
-          <div class="report-info-label">セッションID</div>
-          <div class="report-info-value">${escapeHtml(summary.sessionId)}</div>
-        </div>
-        <div class="report-info-item">
-          <div class="report-info-label">分析平面</div>
-          <div class="report-info-value">${summary.reportPlane === 'frontal' ? '前額面' : '矢状面'}</div>
-        </div>
-        <div class="report-info-item">
-          <div class="report-info-label">分析日時</div>
+          <div class="report-info-label">解析日</div>
           <div class="report-info-value">${escapeHtml(summary.sessionDateLabel)}</div>
         </div>
         <div class="report-info-item">
-          <div class="report-info-label">取得モード</div>
-          <div class="report-info-value">${summary.captureMode === 'video' ? '動画ファイル' : 'カメラ'}</div>
-        </div>
-        <div class="report-info-item">
-          <div class="report-info-label">レポート版</div>
-          <div class="report-info-value">${escapeHtml(summary.appVersion)}</div>
+          <div class="report-info-label">撮影</div>
+          <div class="report-info-value">${summary.reportPlane === 'frontal' ? '前額面' : '矢状面'}・${summary.captureMode === 'video' ? '動画' : 'カメラ'}</div>
         </div>
       </div>
 
-      <div class="report-comments" style="margin-top: 0.75rem; background: #eff6ff; border-left-color: #2563eb; color: #1e3a8a;">
-        📋 解析品質: ${escapeHtml(summary.qualitySummary)}
-        ${coverageText ? '<p>' + coverageText + '</p>' : ''}
-        ${contactCoverageText ? '<p>' + contactCoverageText + '</p>' : ''}
-        ${Number.isFinite(summary.coverage?.effectiveFps) ? '<p>実際に処理したフレームの頻度 ' + summary.coverage.effectiveFps.toFixed(1) + ' fps</p>' : ''}
-      </div>
-
+      ${renderCaptureMetadata(summary, options)}
       ${renderPrimaryMetrics(summary)}
-      ${calibrationText ? '<p>歩行速度の算出条件: ' + calibrationText + '</p>' : ''}
+      ${calibrationText ? '<p>' + calibrationText + '</p>' : ''}
       ${renderTemporal(summary)}
-
-      ${summary.reportPlane === 'sagittal' ? `
-      <h2>📊 角度グラフ</h2>
-      <div class="report-charts-row">
-        <div class="report-chart-box">
-          <canvas id="report-knee-chart" class="report-chart-mini"></canvas>
-        </div>
-        <div class="report-chart-box">
-          <canvas id="report-hip-chart" class="report-chart-mini"></canvas>
-        </div>
-      </div>
-      ` : ''}
-
-      <h2>📈 時系列推移 <small style="font-size:0.72rem;color:#64748b;font-weight:normal;">値がない時刻は欠測です</small></h2>
-      <div class="report-chart-box">
-        <canvas id="report-timeline-chart" class="report-chart-mini"></canvas>
-      </div>
-
-      ${summary.reportPlane === 'sagittal' ? `
-      <h2>🦺 角度の詳細（取得フレームの平均・参考）</h2>
-      <p style="font-size:0.72rem;color:#64748b;margin:0 0 0.5rem 0;">
-        映像上の姿勢点から推定した参考角度です。膝屈曲角は伸展を 0° とします。体幹–大腿角は肩・股関節・膝の3点、下腿–足部角は膝・足首・足先の3点から求めます。
-      </p>
-      ${renderFootTrackingNote(summary)}
-      <table class="report-table">
-        <thead>
-          <tr>
-            <th>角度</th>
-            <th>左 (°)</th>
-            <th>右 (°)</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${renderDetailRows(summary)}
-        </tbody>
-      </table>
-      ` : ''}
-
-      <h2>💡 分析コメント</h2>
-      <div class="report-comments">
-        ${summary.comments.map((comment) => `• ${escapeHtml(comment)}`).join('<br>')}
-      </div>
-
-      ${coverageText ? '' : `<p style="text-align: center; font-size: 0.75rem; color: #475569; margin-top: 1rem;">
-        データ数: ${summary.dataPoints}点 | 採用/処理フレーム: ${summary.validFrames}/${summary.totalProcessedFrames} | 解析時間: ${(summary.durationMs / 1000).toFixed(1)}秒
-      </p>`}
+      ${renderCharts(summary)}
+      ${summary.reportPlane === 'sagittal' ? renderAngleDetails(summary) : ''}
+      ${renderQualityNotes(summary)}
     </div>
   `;
 }

@@ -143,6 +143,15 @@ test('history compares only common measurements from matching capture conditions
   assert.equal(assessSessionComparison(current, exampleRecord({ summary: { avgCadence: null } })).reason, 'no-common-metrics');
 });
 
+test('history can compare v3.10.84 with matching v3.10.83 measurements', () => {
+  const current = exampleRecord({ appVersion: 'Gait VISION forPT v3.10.84' });
+  const previous = exampleRecord({ appVersion: 'Gait VISION forPT v3.10.83' });
+  assert.equal(assessSessionComparison(current, previous).reason, null);
+  assert.equal(assessSessionComparison(previous, current).reason, null);
+  assert.equal(assessSessionComparison(current, { ...previous, appVersion: 'Gait VISION forPT v3.10.82' }).reason,
+    'different-version');
+});
+
 test('history reads v2 and v3 measurements but refuses comparison across schemas', () => {
   const summary = {
     measurementSchemaVersion: 2, avgCadence: 100,

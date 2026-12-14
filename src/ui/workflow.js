@@ -6,8 +6,8 @@ import { findClosestAnalysisPoint, findInterpolatedAnalysisPoint } from '../vide
 import { cameraSideLabel, formatCalibration, formatContactCoverage, formatCoverage, formatStepDirection, formatSymmetryBasis, temporalUnavailableText } from '../report/quality.js';
 
 const QUALITY_LABELS = {
-  cadence: 'ケイデンス', symmetry: 'ステップ時間の左右対称性', trunk: '体幹側方傾斜',
-  pelvis: '骨盤側方傾斜（CSVに出力）', leftKnee: '左膝の屈曲', rightKnee: '右膝の屈曲',
+  cadence: 'ケイデンス', symmetry: 'ステップ時間の対称性', trunk: '体幹側方傾斜',
+  pelvis: '骨盤側方傾斜', leftKnee: '左膝の屈曲', rightKnee: '右膝の屈曲',
   leftHip: '左 体幹–大腿角', rightHip: '右 体幹–大腿角', leftAnkle: '左 下腿–足部角', rightAnkle: '右 下腿–足部角'
 };
 
@@ -36,9 +36,10 @@ export function createCaptureSetup({ document, onChange }) {
   }
   function refresh() {
     const range = getRange();
-    el('capture-range-status').textContent = !range ? '開始・終了を動画の長さの範囲内で指定してください。'
-      : !getCalibration().valid ? '速度計測の3項目を解析区間内で入力するか、3項目とも空欄にしてください。'
-      : '選択範囲 ' + textTime(range.startSec) + ' ～ ' + textTime(range.endSec);
+    const validCalibration = getCalibration().valid;
+    el('capture-range-status').textContent = !range ? '動画の長さの範囲内で、開始を終了より前に指定してください。'
+      : !validCalibration ? '距離と通過開始・終了を入力し、通過時刻は解析区間内に設定してください。'
+      : '解析区間 ' + textTime(range.startSec) + ' ～ ' + textTime(range.endSec);
     onChange();
   }
   const seekButtons = {
@@ -76,18 +77,45 @@ export function createCaptureSetup({ document, onChange }) {
       el('capture-persist').checked = true;
     },
     open() {
-      if (!dialog.open) dialog.showModal();
       if (sourceUrl && !preview.hasAttribute('src')) preview.src = sourceUrl;
+      if (!getCalibration().valid) el('capture-speed-options').open = true;
+      if (!dialog.open) {
+        dialog.showModal();
+        el('capture-setup-title').focus({ preventScroll: true });
+        dialog.scrollTop = 0;
+      }
     },
     getRange,
     getCalibration,
     getConditions: () => ({
       footwear: el('capture-footwear').value, assistance: el('capture-assistance').value, camera: el('capture-camera').value
     }),
-    shouldPersist: () => el('capture-persist').checked,
-    getExportMode: () => el('video-export-mode').value,
-    resetExportMode: () => { el('video-export-mode').value = 'skeleton'; }
+    shouldPersist: () => el('capture-persist').checked
   };
+}
+
+function renderResultMetrics(summary, list, document) {
+  const timing = summary.temporal?.basis === 'visual' ? '目視' : '推定';
+  const rows = [
+    ['ケイデンス（' + timing + '）', summary.avgCadence, 1, ' 歩/分']
+  ];
+  if (summary.reportPlane === 'frontal') {
+    rows.push(['ステップ時間の対称性（' + timing + '）', summary.avgSymmetry, 1, '%']);
+    rows.push(['体幹側方傾斜の平均（参考）', summary.avgTrunk, 1, '°']);
+  } else {
+    rows.push(['左膝屈曲角の平均（参考）', summary.avgLeftKnee, 1, '°']);
+    rows.push(['右膝屈曲角の平均（参考）', summary.avgRightKnee, 1, '°']);
+  }
+  if (Number.isFinite(summary.avgSpeed)) rows.push(['歩行速度（実測距離から算出）', summary.avgSpeed, 2, ' m/s']);
+  list.replaceChildren(...rows.map(([name, value, digits, unit]) => {
+    const group = document.createElement('div');
+    const label = document.createElement('dt');
+    const number = document.createElement('dd');
+    label.textContent = name;
+    number.textContent = Number.isFinite(value) ? value.toFixed(digits) + unit : '未計測';
+    group.append(label, number);
+    return group;
+  }));
 }
 
 function resultQuality(summary, body, overview, document) {
@@ -106,9 +134,6 @@ function resultQuality(summary, body, overview, document) {
   }
   const calibration = formatCalibration(summary.speedCalibration);
   const timing = temporal?.basis === 'visual' ? '目視' : '推定';
-  if (Number.isFinite(coverage?.effectiveFps)) {
-    add('処理フレームの頻度', coverage.effectiveFps.toFixed(1) + ' fps');
-  }
   const contactCoverage = formatContactCoverage(summary.contactCoverage);
   if (contactCoverage) add('接地に使う足元の追跡', contactCoverage);
   if (temporal?.basis === 'visual') add('接地間隔の計測方法', '元動画で指定した接地から目視計測');
@@ -148,7 +173,6 @@ function resultQuality(summary, body, overview, document) {
     add('膝屈曲角の歩行周期', '採用 左 ' + (peaks?.leftStrideCount ?? 0) +
       '・右 ' + (peaks?.rightStrideCount ?? 0) + ' 周期。' +
       (side ? 'カメラに近い ' + side + ' を優先します。' : 'カメラに近い側が未指定のため両側とも参考値です。'));
-    add('骨盤前後傾', 'この撮影方法では算出しません。');
   }
 
 }
@@ -282,7 +306,8 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     const value = result.summary.metricAvailability?.[metric.value] === false ? null : point?.[metric.value];
     const side = ANKLE_SIDES[metric.value];
     const footTrackingUncertain = sampleAvailable && side && point.ankleAngleUnavailable?.[side];
-    const status = sampleAvailable && Number.isFinite(value) ? value.toFixed(1) : 'この時刻の指標は未計測';
+    const unit = metric.value === 'cadence' ? ' 歩/分' : metric.value === 'symmetry' ? '%' : '°';
+    const status = sampleAvailable && Number.isFinite(value) ? value.toFixed(1) + unit : '未計測';
     const trackingGap = Number.isFinite(result.mpStart) && result.measurement?.segments &&
       !segmentIncludesTimestamp(result.measurement.segments, result.mpStart + time);
     el('review-position-status').textContent = textTime(video.currentTime) + ' ／ ' + status +
@@ -360,10 +385,10 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     const previous = metric.value;
     const nearSide = result.summary.kneePeaks?.cameraNearSide;
     const sagittal = result.summary.reportPlane === 'sagittal';
+    const sides = nearSide === 'right' ? ['right', 'left'] : ['left', 'right'];
     const keys = sagittal
-      ? nearSide === 'right' ? ['rightKnee', 'leftKnee', 'rightAnkle', 'leftAnkle', 'cadence']
-        : ['leftKnee', 'rightKnee', 'leftAnkle', 'rightAnkle', 'cadence']
-      : ['cadence', 'symmetry', 'trunk'];
+      ? [...['Knee', 'Hip', 'Ankle'].flatMap(joint => sides.map(side => side + joint)), 'cadence']
+      : ['cadence', 'symmetry', 'trunk', 'pelvis'];
     const available = keys.filter(key => result.summary.metricAvailability?.[key] !== false);
     const choices = available.length ? available : keys;
     metric.replaceChildren(...choices.map(key => {
@@ -381,8 +406,20 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     update(next) {
       if (!next) return;
       result = next;
+      renderResultMetrics(next.summary, el('result-metrics'), document);
       resultQuality(next.summary, el('result-quality-table'), el('result-quality-overview'), document);
-      el('review-timeline-section').hidden = el('result-video-export').hidden = !next.url;
+
+      const gaps = next.url ? reviewGaps() : [];
+      const notes = [];
+      if (next.completion === 'partial') notes.push('動画の途中までの結果です。');
+      if (gaps.length) notes.push('両足の追跡が途切れた箇所は、動画で確認できます。');
+      if (!Number.isFinite(next.summary.avgCadence)) {
+        notes.push('ケイデンスは未計測です。理由は「算出方法とデータの取得状況」で確認できます。');
+      }
+      const note = el('result-review-note');
+      note.textContent = notes.join(' ');
+      note.hidden = notes.length === 0;
+      el('review-timeline-section').hidden = !next.url;
       if (next.url) {
         const visual = next.summary.temporal?.basis === 'visual';
         dialog.querySelector('[data-foot-contact="visual"]').hidden = visual || next.summary.reportPlane !== 'frontal';
@@ -390,7 +427,7 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
         dialog.querySelector('[data-foot-contact="remove"]').textContent = visual ? '最寄りの接地・区切りを削除' : '最寄りの接地を削除';
         el('review-visual-contact-help').hidden = !visual;
         el('review-auto-contact-help').hidden = visual;
-        const gaps = reviewGaps();
+        el('review-visual-break-key').hidden = !visual;
         el('review-contact-gaps').hidden = gaps.length === 0;
         gapPicker.replaceChildren(new Option('区間を選んで確認', ''), ...gaps.map(gap => {
           const start = sourceSeconds(gap.startMs);
@@ -404,8 +441,8 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     },
     open(next) {
       clearSource();
-      if (!dialog.open) dialog.showModal();
       el('review-contact-status').textContent = '';
+      el('result-quality-details').open = false;
       if (next.url) {
         metric.replaceChildren();
         slider.min = next.range.startSec;
@@ -414,6 +451,9 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
         video.playbackRate = Number(el('review-rate').value);
       }
       this.update(next);
+      if (!dialog.open) dialog.showModal();
+      el('result-review-title').focus({ preventScroll: true });
+      dialog.scrollTop = 0;
       if (next.url) {
         reviewUrl = next.videoBlob ? URL.createObjectURL(next.videoBlob) : null;
         video.src = reviewUrl || next.url;
@@ -425,8 +465,8 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
 const COMPARISON_REASON_TEXT = {
   'different-patient': '対象者が一致しません。',
   'different-plane': '解析面が一致しません。',
-  'unavailable-summary': '旧版の結果には、現在の定義で比較できる集計値がありません。',
-  'different-version': 'アプリまたは指標の算出方法の版が異なります。',
+  'unavailable-summary': '以前の記録に、比較に必要な計測値がありません。',
+  'different-version': '当時と現在で指標の算出方法が異なる場合があります。',
   'different-contact-basis': '接地の計測方法が異なります。',
   'different-conditions': '撮影条件が異なります。',
   'unknown-conditions': '履物・補助具・カメラ位置に未記録の項目があります。',
@@ -472,14 +512,14 @@ export function createHistoryPanel({ document, storage, getPatientId, getCurrent
     details.append(heading);
     if (!item.summary) {
       const notice = document.createElement('p');
-      notice.textContent = '旧版で保存された記録です。この画面では撮影条件と日時を確認できます。';
+      notice.textContent = 'この記録には、撮影条件と日時が残っています。';
       details.append(notice);
       return details;
     }
 
     if (item.summary.measurementSchemaVersion !== MEASUREMENT_SCHEMA_VERSION) {
       const notice = document.createElement('p');
-      notice.textContent = '旧版の計測結果です。値の算出方法は保存時のアプリに従います。';
+      notice.textContent = '以前の方法で算出した計測値です。';
       details.append(notice);
     }
     const metrics = document.createElement('dl');
@@ -538,7 +578,7 @@ export function createHistoryPanel({ document, storage, getPatientId, getCurrent
     try {
       const items = await storage.listSessions({ patientId: id });
       if (!isCurrent(token, id)) return;
-      status.textContent = id + ' ／ ' + items.length + ' 件。動画は履歴に保存しません。';
+      status.textContent = id + ' ／ ' + items.length + ' 件';
       const current = getCurrent();
       const latestByPlane = new Map();
       for (const item of items) {

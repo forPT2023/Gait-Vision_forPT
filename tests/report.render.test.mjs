@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { applyPdfImageLayout, buildPdfImageLayout, buildReportHtml } from '../src/report/render.js';
 import { renderStatusBadge } from '../src/report/metricCard.js';
+import { createReportSummary } from '../src/report/summary.js';
 
 test('renderStatusBadge renders the expected color for each tone', () => {
   assert.equal(renderStatusBadge({ tone: 'good', label: 'OK' }), '<span style="color: #10b981;">OK</span>');
@@ -10,124 +11,74 @@ test('renderStatusBadge renders the expected color for each tone', () => {
   assert.equal(renderStatusBadge({ tone: 'alert', label: 'ALERT' }), '<span style="color: #ef4444;">ALERT</span>');
 });
 
-test('buildReportHtml renders common header and quality summary fields', () => {
-  const html = buildReportHtml({
-    patientId: 'PT-0001',
-    sessionId: 'session-PT-0001-1',
-    reportPlane: 'frontal',
-    sessionDateLabel: '2026/1/2',
-    captureMode: 'video',
-    appVersion: 'test-version',
-    qualitySummary: 'capture=video',
-    coverage: { coverageRatio: 0.65, observedMs: 1300, expectedMs: 2000, longestUncoveredMs: 500, effectiveFps: 17.5 },
-    speedCalibration: { distanceMeters: 2.2, startSec: 1.5, endSec: 3.5 },
-    temporal: { acceptedIntervals: 5, leftToRight: { meanMs: 490, count: 3 }, rightToLeft: { meanMs: 510, count: 2 } },
-    avgSpeed: 1.1,
-    avgCadence: 114,
-    avgSymmetry: 95,
-    avgTrunk: 9,
-    avgLeftKnee: 40,
-    avgRightKnee: 42,
-    avgPelvis: 6,
-    kneeDiff: 2,
-    avgLeftHip: 25,
-    avgRightHip: 26,
-    hipDiff: 1,
-    avgLeftAnkle: 95,
-    avgRightAnkle: 97,
-    ankleDiff: 2,
-    comments: ['[frontal.overall.good] OK'],
-    dataPoints: 3,
-    validFrames: 3,
-    totalProcessedFrames: 5,
-    stepCount: 6,
-    durationMs: 2000,
-    metricAvailability: { speed: true, cadence: true, symmetry: true, trunk: true, leftKnee: true, rightKnee: true, leftHip: true, rightHip: true, pelvis: true, leftAnkle: true, rightAnkle: true },
-    thresholds: {
-      speed: { normalMin: 0.8, normalMax: 1.4 },
-      cadence: { normalMin: 100, normalMax: 130 },
-      symmetry: { normalMin: 90, normalMax: 100 },
-      trunk: { normalMin: 0, normalMax: 10 },
-      leftKnee: { normalMin: 0, normalMax: 80 },
-      rightKnee: { normalMin: 0, normalMax: 80 },
-      leftAnkle: { normalMin: 60, normalMax: 120 },
-      rightAnkle: { normalMin: 60, normalMax: 120 },
-      pelvis: { normalMin: 0, normalMax: 10 },
-      kneeDiff: { threshold: 10 },
-      hipDiff: { threshold: 10 },
-      ankleDiff: { threshold: 5 }
+test('report header keeps clinical and capture metadata without identifiers for the storage system', () => {
+  const summary = createReportSummary({
+    patientId: 'PT-<0001>', sessionId: 'session-PT-0001-1', sessionTimestamp: Date.UTC(2026, 0, 2, 12),
+    analysisPlane: 'frontal', captureMode: 'video', appVersion: 'test-version',
+    analysisData: [{ trunk: 8, cadence: 114, symmetry: 95 }],
+    coverage: { coverageRatio: .65, observedMs: 1300, expectedMs: 2000, longestUncoveredMs: 500, effectiveFps: 17.5 },
+    calibratedSpeed: 1.1, calibration: { distanceMeters: 2.2, startSec: 1.5, endSec: 3.5 },
+    temporal: {
+      cadenceSpm: 114, symmetryPct: 95, acceptedIntervals: 5,
+      leftToRight: { meanMs: 490, count: 3 }, rightToLeft: { meanMs: 510, count: 2 }
     }
   });
-
-  assert.ok(html.includes('セッションID'));
-  assert.ok(html.includes('session-PT-0001-1'));
-  assert.ok(html.includes('解析品質'));
-  assert.ok(html.includes('レポート版'));
-  assert.ok(html.includes('test-version'));
-  assert.ok(html.includes('歩行速度'));
-  assert.match(html, /時間カバー率 65\.0%/);
-  assert.match(html, /最長の欠測 0\.50 秒/);
+  const html = buildReportHtml(summary, {
+    conditions: { footwear: '靴', camera: '正面', assistance: '<杖>' },
+    range: { startSec: 1, endSec: 4 }, completion: 'partial'
+  });
+  assert.match(html, /対象者ID[\s\S]+PT-&lt;0001&gt;[\s\S]+解析日[\s\S]+2026\/1\/2[\s\S]+前額面・動画/);
+  assert.match(html, /中断までの結果 ／ 動画の解析区間 1\.00～4\.00 秒/);
+  assert.match(html, /撮影位置 正面 ／ 履物 靴 ／ 補助具 &lt;杖&gt;/);
+  assert.match(html, /姿勢を追跡できた時間は解析区間の 65%（最長の欠測 0\.50 秒）/);
   assert.match(html, /実測距離 2\.20 m、動画の通過時刻 1\.500 ～ 3\.500 秒/);
-  assert.match(html, /左接地 → 右接地<\/th><td>0\.490 秒（3 区間）/);
-  assert.match(html, /右接地 → 左接地<\/th><td>0\.510 秒（2 区間）/);
-  assert.doesNotMatch(html, /歩数: 6歩/);
-  // 前額面では角度の詳細テーブルと関節角度比較グラフを表示しない
-  assert.ok(!html.includes('角度の詳細'), '前額面レポートに角度の詳細テーブルが含まれてはならない');
-  assert.ok(!html.includes('report-knee-chart'), '前額面レポートにkneeチャートが含まれてはならない');
+  assert.match(html, /左 → 右<\/th><td>0\.490 秒（3 区間）/);
+  assert.match(html, /右 → 左<\/th><td>0\.510 秒（2 区間）/);
+  assert.doesNotMatch(html, /セッションID|session-PT|test-version|レポート版|分析コメント|17\.5 fps|report-knee-chart/);
 });
 
-test('buildReportHtml renders 未計測 for unavailable metrics', () => {
-  const html = buildReportHtml({
-    patientId: 'PT-0002',
-    sessionId: 'session-PT-0002-1',
-    reportPlane: 'sagittal',
-    sessionDateLabel: '2026/1/2',
-    captureMode: 'camera',
-    appVersion: 'test-version',
-    qualitySummary: 'capture=camera',
-    avgSpeed: 0,
-    avgCadence: 0,
-    avgSymmetry: 0,
-    avgTrunk: 0,
-    avgLeftKnee: 0,
-    avgRightKnee: 0,
-    avgPelvis: 0,
-    kneeDiff: 0,
-    avgLeftHip: 0,
-    avgRightHip: 0,
-    hipDiff: 0,
-    avgLeftAnkle: 0,
-    avgRightAnkle: 0,
-    ankleDiff: 0,
-    comments: ['[sagittal.overall.good] OK'],
-    dataPoints: 1,
-    validFrames: 1,
-    totalProcessedFrames: 1,
-    stepCount: 0,
-    durationMs: 0,
-    metricAvailability: { speed: false, cadence: false, symmetry: false, trunk: false, leftKnee: false, rightKnee: false, leftHip: false, rightHip: false, pelvis: true, leftAnkle: false, rightAnkle: false },
-    thresholds: {
-      speed: { normalMin: 0.8, normalMax: 1.4 },
-      cadence: { normalMin: 100, normalMax: 130 },
-      symmetry: { normalMin: 90, normalMax: 100 },
-      trunk: { normalMin: 0, normalMax: 10 },
-      leftKnee: { normalMin: 0, normalMax: 80 },
-      rightKnee: { normalMin: 0, normalMax: 80 },
-      leftAnkle: { normalMin: 60, normalMax: 120 },
-      rightAnkle: { normalMin: 60, normalMax: 120 },
-      pelvis: { normalMin: 0, normalMax: 10 },
-      kneeDiff: { threshold: 10 },
-      hipDiff: { threshold: 10 },
-      ankleDiff: { threshold: 5 }
+test('a sagittal report retains available angle graphs and omits empty sections', () => {
+  const summary = createReportSummary({
+    analysisPlane: 'sagittal', analysisData: [{ leftKnee: 0 }], captureMode: 'camera'
+  });
+  const html = buildReportHtml(summary);
+  assert.match(html, /矢状面・カメラ/);
+  assert.match(html, /未計測/);
+  assert.match(html, /平均角度（参考）/);
+  assert.match(html, /report-knee-chart/);
+  assert.doesNotMatch(html, /report-hip-chart|report-timeline-chart|計測上の注意/);
+});
+
+test('visual timing is identified and unnecessary tracking and quality detail are hidden', () => {
+  const summary = createReportSummary({
+    analysisData: [{ trunk: 0, symmetry: 100, cadence: 120 }],
+    coverage: { coverageRatio: .99, longestUncoveredMs: 40 },
+    contactCoverage: { coverageRatio: .2, longestUncoveredMs: 1600, reason: 'insufficient-coverage' },
+    temporal: {
+      basis: 'visual', cadenceSpm: 120, symmetryPct: 100,
+      leftToRight: { meanMs: 500, count: 2 }, rightToLeft: { meanMs: 500, count: 2 },
+      symmetryLeftToRight: { meanMs: 500, count: 2 }, symmetryRightToLeft: { meanMs: 500, count: 2 }
     }
   });
+  const html = buildReportHtml(summary);
+  assert.match(html, /ケイデンス（目視）/);
+  assert.match(html, /ステップ時間の対称性（目視）/);
+  assert.match(html, /左右のステップ時間（目視計測）/);
+  assert.match(html, /report-timeline-chart/);
+  assert.doesNotMatch(html, /計測上の注意|対称性に使った間隔|両足を追跡/);
+});
 
-  assert.ok(html.includes('未計測'));
-  // 矢状面では角度の詳細テーブルを表示する
-  assert.ok(html.includes('角度の詳細'), '矢状面レポートに角度の詳細テーブルが含まれる必要がある');
-  // 矢状面では関節角度グラフセクション（棒グラフcanvas）を表示する
-  assert.ok(html.includes('report-knee-chart'), '矢状面レポートに膝関節グラフcanvasが含まれる必要がある');
-  assert.ok(html.includes('report-hip-chart'), '矢状面レポートに体幹–大腿角グラフcanvasが含まれる必要がある');
+test('lists a shared timing failure once and includes relevant tracking loss', () => {
+  const summary = createReportSummary({
+    analysisData: [{ trunk: 8 }],
+    coverage: { coverageRatio: .8, longestUncoveredMs: 450 },
+    contactCoverage: { coverageRatio: .2, longestUncoveredMs: 1600, reason: 'insufficient-coverage' },
+    temporal: { cadenceReason: 'inconsistent-contacts', symmetryReason: 'inconsistent-contacts' }
+  });
+  const html = buildReportHtml(summary);
+  assert.match(html, /ケイデンス・対称性の未計測理由/);
+  assert.equal(html.match(/映像で接地を確認してください。/g)?.length, 1);
+  assert.match(html, /両足を追跡できた時間は解析区間の 20%（最長の欠測 1\.60 秒）/);
 });
 
 test('buildPdfImageLayout creates multipage placements for tall canvases', () => {
