@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LM } from '../src/analysis/constants.js';
 import {
-  calcAngle3D, calcJointAngles, calcLandmarkQuality, calcTrunkAngle, calcPelvicTilt,
+  calcAngle3D, calcImagePlaneAngles, calcJointAngles, calcLandmarkQuality, calcTrunkAngle, calcPelvicTilt,
   calcStepSymmetry, calcSymmetryIndex, detectGaitEvent, ema, KneePeakTracker
 } from '../src/analysis/metrics.js';
 
@@ -33,6 +33,33 @@ test('calcJointAngles reports straight as zero flexion, inverts inner angle for 
   assert.equal(angles.rightKnee, 90);
   assert.equal(angles.leftHip, 180);
   assert.equal(angles.leftAnkle, 90);
+});
+
+test('sagittal optical refinement affects only the visible shank–foot angle', () => {
+  const image = pose();
+  image[LM.LEFT_SHOULDER] = point(.3, .2);
+  image[LM.LEFT_HIP] = point(.3, .4);
+  image[LM.LEFT_KNEE] = point(.3, .6);
+  image[LM.LEFT_ANKLE] = point(.3, .8);
+  image[LM.LEFT_FOOT_INDEX] = point(.4, .8);
+  const options = { width: 500, height: 1000, plane: 'sagittal' };
+  const normal = calcImagePlaneAngles(image, options);
+  const withRefinement = calcImagePlaneAngles(image, {
+    ...options, ankleOverrides: { left: { x: 145, y: 780 } }
+  });
+  assert.equal(normal.angles.leftAnkle, 90);
+  assert.notEqual(withRefinement.angles.leftAnkle, normal.angles.leftAnkle);
+  assert.deepEqual(withRefinement, {
+    ...normal, angles: { ...normal.angles, leftAnkle: withRefinement.angles.leftAnkle }
+  });
+  assert.deepEqual(calcImagePlaneAngles(image, {
+    ...options, ankleOverrides: { left: { x: 550, y: 780 } }
+  }), normal);
+
+  image[LM.LEFT_ANKLE].visibility = 0.2;
+  assert.equal(calcImagePlaneAngles(image, {
+    ...options, ankleOverrides: { left: { x: 145, y: 780 } }
+  }).angles.leftAnkle, null);
 });
 
 test('occlusion suppresses the dependent metric without erasing an observed joint', () => {

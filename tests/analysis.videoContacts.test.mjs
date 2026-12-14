@@ -38,16 +38,27 @@ function sagittalFrame(timestamp, { moving = true, swapFarSwing = false, mirror 
   return poses({ hipX: bodyX(timestamp), hipY: 0.53, torsoSize: 0.18, feet, timestamp });
 }
 
-function frontalFrame(timestamp, { moving = true } = {}) {
-  const walkTime = moving ? Math.max(0, timestamp - 400) : 0;
-  const midY = 0.746 + walkTime * 0.000042;
-  const separation = 0.075 * Math.sin(walkTime * Math.PI / 500);
-  const feet = [
-    { x: 0.55, y: midY + separation / 2 },
-    { x: 0.45, y: midY - separation / 2 }
-  ];
+const APPROACH_PLANTS = [
+  [525, 'left'], [1075, 'right'], [1550, 'left'],
+  [2100, 'right'], [2525, 'left'], [3050, 'right']
+];
+
+function frontalFrame(timestamp, { moving = true, plants = APPROACH_PLANTS } = {}) {
+  const walkTime = moving ? Math.max(0, timestamp - 200) : 0;
+  const groundY = time => 0.65 + 0.000075 * Math.max(0, time - 200);
+  const feet = ['left', 'right'].map((side, index) => {
+    const positions = moving ? plants.filter(plant => plant[1] === side).map(plant => plant[0]) : [];
+    const last = positions.findLast(time => time <= timestamp) ?? 0;
+    const next = positions.find(time => time > timestamp);
+    const swingMs = Math.min(440, (next - last) * 0.43);
+    const progress = Number.isFinite(next) ? Math.max(0, 1 - (next - timestamp) / swingMs) : 0;
+    // Each foot stays in the same image position when planted. In swing it
+    // lifts off the ground and advances to a different projection.
+    const y = groundY(last) + (groundY(next ?? last) - groundY(last)) * progress - 0.035 * Math.sin(Math.PI * progress);
+    return { x: index === 0 ? 0.55 : 0.45, y };
+  });
   return poses({
-    hipX: 0.5, hipY: 0.53, torsoSize: 0.17 + walkTime * 0.000026, feet, timestamp
+    hipX: 0.5, hipY: 0.53, torsoSize: 0.17 + walkTime * 0.000032, feet, timestamp
   });
 }
 
@@ -84,16 +95,112 @@ test('the foreground/background ground tracks recover side when a sagittal foot 
   ], 90);
 });
 
+test('ground tracks use original observations to survive a prolonged ankle relabeling', () => {
+  const frames = samples(time => {
+    const frame = sagittalFrame(time);
+    const relabeled = time >= 1875 && time <= 3100;
+    if (relabeled) {
+      for (const [left, right] of [[LM.LEFT_HEEL, LM.RIGHT_HEEL], [LM.LEFT_ANKLE, LM.RIGHT_ANKLE]]) {
+        [frame.landmarks[left], frame.landmarks[right]] = [frame.landmarks[right], frame.landmarks[left]];
+      }
+    }
+    return {
+      ...frame, reliability: { left: true, right: true, orientation: relabeled ? 'swapped' : 'original' }
+    };
+  });
+  assertContacts(detectVideoContacts(frames, SAGITTAL), [
+    ['left', 500], ['right', 1000], ['left', 1500], ['right', 2000],
+    ['left', 2500], ['right', 3000], ['left', 3500]
+  ], 90);
+  assert.deepEqual(detectVideoContacts(frames, { ...SAGITTAL, cameraNearSide: 'right' }), []);
+});
+
+test('the continuous support footprint resolves a foot that first projects between the two ground tracks', () => {
+  const frames = samples(time => {
+    const frame = sagittalFrame(time);
+    const relabeled = time >= 1450 && time <= 1825;
+    if (relabeled) {
+      const settle = Math.min(1, Math.max(0, (time - 1540) / 130));
+      for (const [left, right] of [[LM.LEFT_HEEL, LM.RIGHT_HEEL], [LM.LEFT_ANKLE, LM.RIGHT_ANKLE]]) {
+        const near = frame.landmarks[left];
+        frame.landmarks[left] = frame.landmarks[right];
+        frame.landmarks[right] = { ...near, y: near.y - 0.017 * (1 - settle) };
+      }
+    }
+    return {
+      ...frame, reliability: { left: true, right: true, orientation: relabeled ? 'swapped' : 'original' }
+    };
+  });
+  assertContacts(detectVideoContacts(frames, SAGITTAL), [
+    ['left', 500], ['right', 1000], ['left', 1500], ['right', 2000],
+    ['left', 2500], ['right', 3000], ['left', 3500]
+  ], 90);
+
+  const disconnected = frames.map(frame => {
+    if (frame.timestamp < 1575 || frame.timestamp > 1700) return frame;
+    const landmarks = frame.landmarks.slice();
+    for (const index of FOOT_INDICES.flat()) landmarks[index] = { ...landmarks[index], x: landmarks[index].x + 0.10 };
+    return { ...frame, landmarks };
+  });
+  assert.ok(!detectVideoContacts(disconnected, SAGITTAL).some(event => Math.abs(event.timestamp - 1500) <= 50));
+});
+
+test('sagittal peaks at the range end require two following observations spanning the start of support', () => {
+  const earlier = [
+    ['left', 500], ['right', 1000], ['left', 1500], ['right', 2000], ['left', 2500], ['right', 3000]
+  ];
+  const frameWithFastRetreat = time => {
+    const frame = sagittalFrame(time);
+    // Advance the pelvis past the final planted shoe quickly enough that a
+    // single next observation already has a strong apparent retreat.
+    const extraProgress = Math.min(0.04, Math.max(0, time - 3500) * 0.00104);
+    for (const index of [LM.LEFT_HIP, LM.RIGHT_HIP, LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER]) {
+      frame.landmarks[index] = { ...frame.landmarks[index], x: frame.landmarks[index].x + extraProgress };
+    }
+    return frame;
+  };
+  for (const end of [3525, 3550]) {
+    assertContacts(detectVideoContacts(samples(frameWithFastRetreat, { end }), SAGITTAL), earlier, 90);
+  }
+  assertContacts(detectVideoContacts(
+    [...samples(frameWithFastRetreat, { end: 3500 }), frameWithFastRetreat(3575)], SAGITTAL
+  ), earlier, 90);
+
+  const completed = samples(frameWithFastRetreat, { end: 3575 });
+  assertContacts(detectVideoContacts(completed, SAGITTAL), [...earlier, ['left', 3500]], 90);
+  const interrupted = completed.map(frame => frame.timestamp === 3525
+    ? { ...frame, contactUsable: false } : frame);
+  assertContacts(detectVideoContacts(interrupted, SAGITTAL), earlier, 90);
+});
+
 test('frontal contacts follow support transitions as a person approaches the camera', () => {
   const frames = samples(frontalFrame, { end: 3250 }).map(frame => ({
     ...frame, mpTimestamp: frame.timestamp + 90000
   }));
-  assertContacts(detectVideoContacts(frames, FRONTAL), [
-    ['left', 90500], ['right', 91000], ['left', 91500],
-    ['right', 92000], ['left', 92500], ['right', 93000]
-  ], 70);
+  assertContacts(detectVideoContacts(frames, FRONTAL),
+    APPROACH_PLANTS.map(([time, side]) => [side, time + 90000]), 50);
   const originalTimes = new Set(frames.map(frame => frame.mpTimestamp));
   assert.ok(detectVideoContacts(frames, FRONTAL).every(event => originalTimes.has(event.timestamp)));
+});
+
+test('a clipped frontal step needs a settled foot before it is counted', () => {
+  const earlier = APPROACH_PLANTS.slice(0, -1).map(([time, side]) => [side, time]);
+  const last = APPROACH_PLANTS.at(-1)[0];
+  for (const end of [last - 50, last]) {
+    assertContacts(detectVideoContacts(samples(frontalFrame, { end }), FRONTAL), earlier, 50);
+  }
+  const completed = detectVideoContacts(samples(frontalFrame, { end: last + 150 }), FRONTAL);
+  const longer = detectVideoContacts(samples(frontalFrame, { end: last + 325 }), FRONTAL);
+  assertContacts(completed, APPROACH_PLANTS.map(([time, side]) => [side, time]), 50);
+  assert.deepEqual(longer, completed);
+});
+
+test('frontal contact timestamps follow irregular fast and slow observed placement', () => {
+  for (const times of [[650, 1000, 1375, 1700, 2075], [650, 1325, 2075, 2750, 3425]]) {
+    const plants = times.map((time, index) => [time, index % 2 ? 'right' : 'left']);
+    const frames = samples(time => frontalFrame(time, { plants }), { end: times.at(-1) + 175 });
+    assertContacts(detectVideoContacts(frames, FRONTAL), plants.map(([time, side]) => [side, time]), 50);
+  }
 });
 
 test('a stance, camera pan of a stance, and sparse samples do not produce automatic contacts', () => {
@@ -122,8 +229,8 @@ test('a rejected or missing sample splits the observations supporting a candidat
     return frame;
   };
   const frames = samples(approach, { begin: 250, end: 950 });
-  assertContacts(detectVideoContacts(frames, FRONTAL), [['left', 500]], 50);
-  assert.deepEqual(detectVideoContacts(frames.map(frame => frame.timestamp === 500
+  assertContacts(detectVideoContacts(frames, FRONTAL), [['left', 525]], 50);
+  assert.deepEqual(detectVideoContacts(frames.map(frame => frame.timestamp === 525
     ? { ...frame, observation: { contactUsable: false } } : frame), FRONTAL), []);
 
   const withoutCoverage = [
@@ -150,4 +257,15 @@ test('sagittal fallback does not assign an anatomically uncertain landmark track
   }));
   const events = detectVideoContacts(frames, { ...SAGITTAL, cameraNearSide: null });
   assertContacts(events, [['right', 1000], ['right', 2000], ['right', 3000]], 90);
+});
+
+test('unavailable ground calibration preserves fallback to reliable corrected foot tracks', () => {
+  const frames = samples(sagittalFrame).map(frame => ({
+    ...frame,
+    reliability: { left: true, right: true, orientation: 'swapped', proximalSwapped: true, distalSwapped: true }
+  }));
+  assertContacts(detectVideoContacts(frames, SAGITTAL), [
+    ['left', 500], ['right', 1000], ['left', 1500], ['right', 2000],
+    ['left', 2500], ['right', 3000], ['left', 3500]
+  ], 90);
 });
