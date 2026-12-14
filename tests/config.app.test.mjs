@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { APP_SEMVER, APP_VERSION_LABEL, buildSessionId } from '../src/config/app.js';
 
 test('app version constants stay aligned', () => {
-  assert.equal(APP_SEMVER, '3.10.80');
-  assert.equal(APP_VERSION_LABEL, 'Gait VISION forPT v3.10.80');
+  assert.equal(APP_SEMVER, '3.10.81');
+  assert.equal(APP_VERSION_LABEL, 'Gait VISION forPT v3.10.81');
 });
 
 test('the HTML imports the contact detector and version label from release-specific URLs', () => {
