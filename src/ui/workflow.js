@@ -1,8 +1,9 @@
 import { assessSessionComparison, readCalibration, readVideoRange, sessionMetricRows } from '../app/workflow.js';
 import { MEASUREMENT_SCHEMA_VERSION } from '../report/summary.js';
+import { MAX_OBSERVATION_GAP_MS, segmentIncludesTimestamp } from '../analysis/gaitQuality.js';
 import { buildAnalysisCsv, buildCsvExportFilename, shareOrDownloadBlob } from '../storage/export.js';
 import { findClosestAnalysisPoint, findInterpolatedAnalysisPoint } from '../video/runtime.js';
-import { cameraSideLabel, formatCalibration, formatCoverage, formatStepDirection, formatSymmetryBasis, temporalUnavailableText } from '../report/quality.js';
+import { cameraSideLabel, formatCalibration, formatContactCoverage, formatCoverage, formatStepDirection, formatSymmetryBasis, temporalUnavailableText } from '../report/quality.js';
 
 const QUALITY_LABELS = {
   cadence: 'ケイデンス', symmetry: 'ステップ時間の左右対称性', trunk: '体幹側方傾斜',
@@ -104,22 +105,26 @@ function resultQuality(summary, body, overview, document) {
     row.insertCell().textContent = value;
   }
   const calibration = formatCalibration(summary.speedCalibration);
+  const timing = temporal?.basis === 'visual' ? '目視' : '推定';
   if (Number.isFinite(coverage?.effectiveFps)) {
     add('処理フレームの頻度', coverage.effectiveFps.toFixed(1) + ' fps');
   }
+  const contactCoverage = formatContactCoverage(summary.contactCoverage);
+  if (contactCoverage) add('接地に使う足元の追跡', contactCoverage);
+  if (temporal?.basis === 'visual') add('接地間隔の計測方法', '元動画で指定した接地から目視計測');
   add('歩行速度', Number.isFinite(summary.avgSpeed)
     ? summary.avgSpeed.toFixed(2) + ' m/s' + (calibration ? '（' + calibration + '）' : '')
     : '未計測。実測距離と通過時刻が必要です。');
-  add('ケイデンス（推定）', Number.isFinite(summary.avgCadence)
+  add(`ケイデンス（${timing}）`, Number.isFinite(summary.avgCadence)
     ? summary.avgCadence.toFixed(0) + ' 歩/分（採用間隔 ' + (temporal?.acceptedIntervals ?? 0) + ' 区間）'
     : '未計測。' + temporalUnavailableText(temporal?.cadenceReason ?? temporal?.reason ?? coverage?.reason));
   if (temporal) {
-    add('左接地 → 右接地（推定）', formatStepDirection(temporal.leftToRight));
-    add('右接地 → 左接地（推定）', formatStepDirection(temporal.rightToLeft));
+    add(`左接地 → 右接地（${timing}）`, formatStepDirection(temporal.leftToRight));
+    add(`右接地 → 左接地（${timing}）`, formatStepDirection(temporal.rightToLeft));
   }
   if (reportPlane === 'frontal') {
     const symmetryBasis = formatSymmetryBasis(temporal);
-    add('ステップ時間の対称性（推定）', Number.isFinite(summary.avgSymmetry)
+    add(`ステップ時間の対称性（${timing}）`, Number.isFinite(summary.avgSymmetry)
       ? summary.avgSymmetry.toFixed(1) + ' %' + (symmetryBasis ? '。' + symmetryBasis : '')
       : '未計測。' + temporalUnavailableText(temporal?.symmetryReason ?? temporal?.reason ?? 'insufficient-directions'));
   }
@@ -156,6 +161,7 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
   const plot = el('review-plot');
   const slider = el('review-position');
   const metric = el('review-metric');
+  const gapPicker = el('review-contact-gap');
   let result;
   let mediaFrame = null;
   let animationFrame = null;
@@ -185,6 +191,10 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     slider.value = video.currentTime;
     draw();
   }
+  function reviewGaps() {
+    return (result.measurement?.contactGaps ?? []).filter(gap => gap.endMs - gap.startMs >= MAX_OBSERVATION_GAP_MS);
+  }
+  function sourceSeconds(timestamp) { return result.videoStartSec + (timestamp - result.mpStart) / 1000; }
   function buildWaveform() {
     waveform = document.createElement('canvas');
     waveform.width = plot.width;
@@ -193,6 +203,10 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     const series = result.frames;
     const duration = (result.range.endSec - result.range.startSec) * 1000;
     const plotX = time => ((result.videoStartSec - result.range.startSec) * 1000 + time) / duration * plot.width;
+    ctx.fillStyle = '#334155';
+    for (const gap of reviewGaps()) {
+      ctx.fillRect(plotX(gap.startMs - result.mpStart), 0, (gap.endMs - gap.startMs) / duration * plot.width, plot.height);
+    }
     const metricAvailable = result.summary.metricAvailability?.[metric.value] !== false;
     const valueAt = frame => metricAvailable ? frame[metric.value] : null;
     const valid = series.map(valueAt).filter(Number.isFinite);
@@ -218,6 +232,16 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     }
     for (const event of result.events) {
       const x = plotX(event.timestamp - result.mpStart);
+      if (event.type === 'visual_break') {
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.globalAlpha = .8;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, plot.height);
+        ctx.stroke();
+        continue;
+      }
       const isLeft = event.type === 'left_heel_strike';
       const used = usedContacts.has(`${isLeft ? 'left' : 'right'}:${event.timestamp}`);
       ctx.globalAlpha = used ? 1 : .55;
@@ -259,8 +283,11 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     const side = ANKLE_SIDES[metric.value];
     const footTrackingUncertain = sampleAvailable && side && point.ankleAngleUnavailable?.[side];
     const status = sampleAvailable && Number.isFinite(value) ? value.toFixed(1) : 'この時刻の指標は未計測';
+    const trackingGap = Number.isFinite(result.mpStart) && result.measurement?.segments &&
+      !segmentIncludesTimestamp(result.measurement.segments, result.mpStart + time);
     el('review-position-status').textContent = textTime(video.currentTime) + ' ／ ' + status +
-      (footTrackingUncertain ? '（足首・足先の追跡が不確か）' : '');
+      (footTrackingUncertain ? '（足首・足先の追跡が不確か）' : '') +
+      (trackingGap ? ' ／ 両足の追跡なし' : '');
     const plotCtx = plot.getContext('2d');
     plotCtx.clearRect(0, 0, plot.width, plot.height);
     if (waveform) plotCtx.drawImage(waveform, 0, 0);
@@ -286,6 +313,11 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
   video.addEventListener('pause', () => { el('review-play').textContent = '再生'; stopDrawing(); draw(); });
   el('review-show-overlay').addEventListener('change', draw);
   slider.addEventListener('input', () => { video.pause(); setTime(Number(slider.value)); });
+  gapPicker.addEventListener('change', () => {
+    if (!result?.url || gapPicker.value === '') return;
+    video.pause();
+    setTime(Number(gapPicker.value));
+  });
   metric.addEventListener('change', () => { buildWaveform(); draw(); });
   plot.addEventListener('click', event => {
     video.pause();
@@ -300,17 +332,18 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     video.play().catch(() => notify('動画を再生できませんでした。', 'warning'));
   });
   function step(direction) {
+    if (!result?.url) return;
     video.pause();
-    const time = elapsed();
-    const points = result.frames;
-    let point;
-    if (direction > 0) point = points.find(item => item.elapsedMs > time + 2);
+    const time = result.mpStart + elapsed();
+    const points = result.samples;
+    let timestamp;
+    if (direction > 0) timestamp = points.find(item => item.timestamp > time + 2)?.timestamp;
     else {
       for (let i = points.length - 1; i >= 0; i--) {
-        if (points[i].elapsedMs < time - 2) { point = points[i]; break; }
+        if (points[i].timestamp < time - 2) { timestamp = points[i].timestamp; break; }
       }
     }
-    if (point) setTime(result.videoStartSec + point.elapsedMs / 1000);
+    if (Number.isFinite(timestamp)) setTime(sourceSeconds(timestamp));
     else setTime(direction > 0 ? result.range.endSec : result.range.startSec);
   }
   el('review-prev').addEventListener('click', () => step(-1));
@@ -334,7 +367,8 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     const available = keys.filter(key => result.summary.metricAvailability?.[key] !== false);
     const choices = available.length ? available : keys;
     metric.replaceChildren(...choices.map(key => {
-      const annotation = key === 'cadence' || key === 'symmetry' ? '（推定）'
+      const timelabel = result.summary.temporal?.basis === 'visual' ? '（目視）' : '（推定）';
+      const annotation = key === 'cadence' || key === 'symmetry' ? timelabel
         : nearSide && key.startsWith(nearSide) ? '（カメラ側）' : '（参考）';
       return new Option(QUALITY_LABELS[key] + annotation, key);
     }));
@@ -349,7 +383,24 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
       result = next;
       resultQuality(next.summary, el('result-quality-table'), el('result-quality-overview'), document);
       el('review-timeline-section').hidden = el('result-video-export').hidden = !next.url;
-      if (next.url) { syncMetricOptions(); buildWaveform(); draw(); }
+      if (next.url) {
+        const visual = next.summary.temporal?.basis === 'visual';
+        dialog.querySelector('[data-foot-contact="visual"]').hidden = visual || next.summary.reportPlane !== 'frontal';
+        dialog.querySelector('[data-foot-contact="break"]').hidden = !visual;
+        dialog.querySelector('[data-foot-contact="remove"]').textContent = visual ? '最寄りの接地・区切りを削除' : '最寄りの接地を削除';
+        el('review-visual-contact-help').hidden = !visual;
+        el('review-auto-contact-help').hidden = visual;
+        const gaps = reviewGaps();
+        el('review-contact-gaps').hidden = gaps.length === 0;
+        gapPicker.replaceChildren(new Option('区間を選んで確認', ''), ...gaps.map(gap => {
+          const start = sourceSeconds(gap.startMs);
+          const end = sourceSeconds(gap.endMs);
+          // Jump inside the gap so its first or last tracked boundary is not shown as missing.
+          return new Option(textTime(start) + ' ～ ' + textTime(end), (start + end) / 2);
+        }));
+        el('review-contact-gap-key').hidden = !gaps.length;
+        syncMetricOptions(); buildWaveform(); draw();
+      }
     },
     open(next) {
       clearSource();
@@ -376,6 +427,7 @@ const COMPARISON_REASON_TEXT = {
   'different-plane': '解析面が一致しません。',
   'unavailable-summary': '旧版の結果には、現在の定義で比較できる集計値がありません。',
   'different-version': 'アプリまたは指標の算出方法の版が異なります。',
+  'different-contact-basis': '接地の計測方法が異なります。',
   'different-conditions': '撮影条件が異なります。',
   'unknown-conditions': '履物・補助具・カメラ位置に未記録の項目があります。',
   'no-common-metrics': '両方の記録で計測できた共通の指標がありません。'

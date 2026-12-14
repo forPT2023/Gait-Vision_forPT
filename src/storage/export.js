@@ -130,12 +130,19 @@ export function buildAnalysisCsv(analysisData, { bom = '\uFEFF', calibratedSpeed
   const includeContext = includeMetadata || calibratedSpeed !== undefined || videoStartSec !== undefined;
   const metadata = includeMetadata ? ',' + formatMeasurementMetadata(summary) : '';
   const v3Metadata = includeV3 ? ',' + formatV3MeasurementMetadata(summary) : '';
+  const contactCoverage = summary?.contactCoverage;
+  const contactMetadata = contactCoverage ? [
+    summary.temporal?.basis === 'visual' ? 'visual' : 'tracked',
+    formatFixed((contactCoverage.coverageRatio ?? NaN) * 100, 1),
+    formatFixed(contactCoverage.longestUncoveredMs, 0)
+  ].join(',') : '';
   const header = [
     ANALYSIS_CSV_HEADER,
     ...(includeContext ? ['video_time_s', 'calibrated_segment_speed_m_s'] : []),
     ...(includeMetadata ? MEASUREMENT_METADATA_HEADER : []),
     ...(includeV3 ? V3_MEASUREMENT_METADATA_HEADER : []),
-    ...(includeV3 ? V3_FRAME_ANGLES.flatMap(([name]) => [`raw_${name}_deg`, `smoothed_${name}_deg`]) : [])
+    ...(includeV3 ? V3_FRAME_ANGLES.flatMap(([name]) => [`raw_${name}_deg`, `smoothed_${name}_deg`]) : []),
+    ...(contactMetadata ? ['contact_timing_basis', 'contact_coverage_percent', 'contact_longest_gap_ms'] : [])
   ].join(',');
   const rows = Array.isArray(analysisData) ? analysisData.map(point => {
     const fields = includeMetadata ? {
@@ -149,7 +156,8 @@ export function buildAnalysisCsv(analysisData, { bom = '\uFEFF', calibratedSpeed
       ? videoStartSec + point.elapsedMs / 1000 : null;
     const speed = includeMetadata ? summary.avgSpeed : calibratedSpeed;
     const angles = includeV3 ? ',' + formatV3FrameAngles(point) : '';
-    return row + ',' + formatFixed(sourceTime, 3) + ',' + formatFixed(speed, 3) + metadata + v3Metadata + angles;
+    return row + ',' + formatFixed(sourceTime, 3) + ',' + formatFixed(speed, 3) + metadata + v3Metadata + angles +
+      (contactMetadata ? ',' + contactMetadata : '');
   }) : [];
   return `${bom}${header}\n${rows.join('\n')}${rows.length ? '\n' : ''}`;
 }

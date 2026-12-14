@@ -42,7 +42,7 @@ export function createReportSummary({
   analysisData, analysisPlane, currentPlane, patientId, sessionTimestamp,
   captureMode = 'camera', totalProcessedFrames = analysisData.length,
   gaitEvents = [], appVersion = APP_VERSION_LABEL, sessionId, kneePeaks = null,
-  coverage = null, temporal = null, calibratedSpeed = null, calibration = null
+  coverage = null, contactCoverage = null, temporal = null, calibratedSpeed = null, calibration = null
 }) {
   const reportPlane = (analysisPlane || currentPlane) === 'sagittal' ? 'sagittal' : 'frontal';
   const gaitCounts = { left: 0, right: 0 };
@@ -106,7 +106,7 @@ export function createReportSummary({
     appVersion, reportPlane, captureMode, gaitCounts, sessionTimestamp: sessionDate,
     measurementSchemaVersion: MEASUREMENT_SCHEMA_VERSION,
     stepCount: avgCadence !== null && Number.isInteger(temporal?.acceptedIntervals) ? temporal.acceptedIntervals : null,
-    coverage, temporal, speedCalibration: avgSpeed === null ? null : calibration,
+    coverage, contactCoverage, temporal, speedCalibration: avgSpeed === null ? null : calibration,
     sessionDateLabel: sessionDate.toLocaleDateString('ja-JP'), durationMs, dataPoints: analysisData.length,
     validFrames, totalProcessedFrames: total, validFrameRatio,
     missingLandmarkRatio: total > 0 ? (total - validFrames) / total : 0,

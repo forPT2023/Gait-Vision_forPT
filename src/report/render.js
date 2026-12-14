@@ -1,4 +1,4 @@
-import { formatCalibration, formatCoverage, formatStepDirection, formatSymmetryBasis, temporalUnavailableText } from './quality.js';
+import { formatCalibration, formatContactCoverage, formatCoverage, formatStepDirection, formatSymmetryBasis, temporalUnavailableText } from './quality.js';
 import { renderFrontalPrimaryMetrics } from './templates/frontal.js';
 import { renderSagittalPrimaryMetrics } from './templates/sagittal.js';
 
@@ -130,7 +130,7 @@ function renderTemporal(summary) {
     ? '対称性は未計測です。' + temporalUnavailableText(symmetryReason)
     : formatSymmetryBasis(temporal);
   return `
-    <h2>接地間隔の集計（推定）</h2>
+    <h2>接地間隔の集計（${temporal.basis === 'visual' ? '目視計測' : '推定'}）</h2>
     <p>採用した交互のステップ間隔は ${Number.isInteger(temporal.acceptedIntervals) ? temporal.acceptedIntervals : 0} 区間${summary.metricAvailability.cadence ? '' : '。ケイデンス未計測。' + temporalUnavailableText(cadenceReason)}</p>
     <table class="report-table">
       <thead><tr><th scope="col">接地の順序</th><th scope="col">平均時間と採用数（全区間）</th></tr></thead>
@@ -145,6 +145,7 @@ function renderTemporal(summary) {
 
 export function buildReportHtml(summary) {
   const coverageText = formatCoverage(summary.coverage);
+  const contactCoverageText = formatContactCoverage(summary.contactCoverage);
   const calibrationText = formatCalibration(summary.speedCalibration);
   return `
     <div class="report-compact">
@@ -178,6 +179,7 @@ export function buildReportHtml(summary) {
       <div class="report-comments" style="margin-top: 0.75rem; background: #eff6ff; border-left-color: #2563eb; color: #1e3a8a;">
         📋 解析品質: ${escapeHtml(summary.qualitySummary)}
         ${coverageText ? '<p>' + coverageText + '</p>' : ''}
+        ${contactCoverageText ? '<p>' + contactCoverageText + '</p>' : ''}
         ${Number.isFinite(summary.coverage?.effectiveFps) ? '<p>実際に処理したフレームの頻度 ' + summary.coverage.effectiveFps.toFixed(1) + ' fps</p>' : ''}
       </div>
 

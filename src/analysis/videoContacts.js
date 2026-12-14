@@ -1,11 +1,12 @@
 import { LM } from './constants.js';
-import { MAX_OBSERVATION_GAP_MS } from './gaitQuality.js';
+import { deriveGaitQuality, MAX_OBSERVATION_GAP_MS } from './gaitQuality.js';
 
 const SIDES = ['left', 'right'];
 const FOOT_POINTS = {
   left: { ankle: LM.LEFT_ANKLE, heel: LM.LEFT_HEEL },
   right: { ankle: LM.RIGHT_ANKLE, heel: LM.RIGHT_HEEL }
 };
+const TOE_POINTS = { left: LM.LEFT_FOOT_INDEX, right: LM.RIGHT_FOOT_INDEX };
 const TORSO_POINTS = [LM.LEFT_HIP, LM.RIGHT_HIP, LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER];
 const CONTACT_POINTS = [...TORSO_POINTS, ...SIDES.flatMap(side => Object.values(FOOT_POINTS[side]))];
 const SEARCH_MS = 260;
@@ -43,10 +44,13 @@ export function isVideoContactObservation(frame, plane) {
   return lh.y + rh.y > ls.y + rs.y;
 }
 
-function describeFoot(image, world, { ankle, heel }) {
+function describeFoot(image, world, { ankle, heel }, toeIndex) {
   const h = image[heel];
   const a = image[ankle];
+  const toe = image[toeIndex];
   return {
+    heelY: h.y,
+    toe: visibleInImage(toe) ? { x: toe.x, y: toe.y } : null,
     x: (2 * h.x + a.x) / 3,
     y: (4 * h.y + a.y) / 5,
     depth: visible(world?.[heel]) && Number.isFinite(world[heel].z) ? world[heel].z : null
@@ -56,6 +60,7 @@ function describeFoot(image, world, { ankle, heel }) {
 function collectSegments(frames, aspect, plane) {
   const segments = [];
   let samples = [];
+  const toePoints = plane === 'frontal' ? TOE_POINTS : {};
   for (const frame of frames) {
     const time = timestampOf(frame);
     const previous = samples.at(-1)?.time;
@@ -70,16 +75,18 @@ function collectSegments(frames, aspect, plane) {
     const image = frame.landmarks;
     const [lh, rh, ls, rs] = TORSO_POINTS.map(index => image[index]);
     const hipX = (lh.x + rh.x) * aspect / 2;
-    const torsoSize = Math.hypot((ls.x + rs.x) * aspect / 2 - hipX, (lh.y + rh.y - ls.y - rs.y) / 2);
+    const torsoX = hipX - (ls.x + rs.x) * aspect / 2;
+    const torsoY = (lh.y + rh.y - ls.y - rs.y) / 2;
+    const torsoSize = Math.hypot(torsoX, torsoY);
     if (torsoSize < 0.01) {
       if (samples.length) segments.push(samples);
       samples = [];
       continue;
     }
     samples.push({
-      time, hipX, torsoSize, reliability: frame.reliability,
-      left: describeFoot(image, frame.worldLandmarks, FOOT_POINTS.left),
-      right: describeFoot(image, frame.worldLandmarks, FOOT_POINTS.right)
+      time, hipX, torsoSize, torsoX, torsoY, reliability: frame.reliability,
+      left: describeFoot(image, frame.worldLandmarks, FOOT_POINTS.left, toePoints.left),
+      right: describeFoot(image, frame.worldLandmarks, FOOT_POINTS.right, toePoints.right)
     });
   }
   if (samples.length) segments.push(samples);
@@ -340,6 +347,17 @@ function oppositeProjectionSpike(samples, index, direction, side) {
   return residual > 2 * FRONTAL_SUPPORT_MARGIN * sample.torsoSize;
 }
 
+function motionWindow(samples, index, end) {
+  const time = samples[index].time;
+  let before = index - 2;
+  while (before >= 0 && time - samples[before].time < FRONTAL_MOTION_WINDOW_MS) before--;
+  let after = index + 2;
+  while (after <= end && samples[after].time - time < FRONTAL_MOTION_WINDOW_MS) after++;
+  if (before < 0 || after > end || time - samples[before].time > MAX_CANDIDATE_SAMPLE_MS ||
+      samples[after].time - time > MAX_CANDIDATE_SAMPLE_MS) return null;
+  return [before, after];
+}
+
 function plantedFootIndex(samples, signal, start, peakIndex, end, direction, side, aspect) {
   // Relative separation identifies a possible support phase. Estimate its
   // projected ground position from the leading foot itself, using the upper
@@ -358,19 +376,11 @@ function plantedFootIndex(samples, signal, start, peakIndex, end, direction, sid
   for (let i = start + 1; i < end; i++) {
     if (signal[i] < Math.max(0.03, 0.17 * signal[peakIndex])) continue;
     const candidate = samples[i];
-    let beforeIndex = i - 2;
-    while (beforeIndex >= 0 && candidate.time - samples[beforeIndex].time < FRONTAL_MOTION_WINDOW_MS) {
-      beforeIndex--;
-    }
-    let afterIndex = i + 2;
-    while (afterIndex <= end && samples[afterIndex].time - candidate.time < FRONTAL_MOTION_WINDOW_MS) {
-      afterIndex++;
-    }
+    const window = motionWindow(samples, i, end);
+    if (!window) continue;
+    const [beforeIndex, afterIndex] = window;
     const before = samples[beforeIndex];
     const after = samples[afterIndex];
-    if (beforeIndex < 0 || afterIndex > end ||
-        candidate.time - before.time > MAX_CANDIDATE_SAMPLE_MS ||
-        after.time - candidate.time > MAX_CANDIDATE_SAMPLE_MS) continue;
 
     const preceding = projectedFootVelocity(before, candidate, side, aspect, candidate.torsoSize);
     const approachRate = direction * preceding.y;
@@ -424,9 +434,126 @@ function supportCandidate(samples, signal, start, end, direction, side, aspect) 
   const depth = Number.isFinite(after[opposite].depth) && Number.isFinite(after[side].depth)
     ? direction * (after[opposite].depth - after[side].depth) : null;
   if (Number.isFinite(depth) && depth < -0.04) return null;
-  if (direction < 0 && !(depth > 0.04)) return null;
 
   return { type: `${side}_heel_strike`, timestamp: candidate.time, strength: peak };
+}
+
+// Receding footprints have weaker inter-foot separation and the model's depth
+// may favor one limb consistently. Use projected position for laterality and
+// corroborate it with heel and forefoot settling in the image.
+const RECEDING_MIN_LEAD = 0.025;
+const RECEDING_MIN_PHASE_PEAK = 0.04;
+const RECEDING_MAX_SUPPORT_SPEED = 0.85;
+const RECEDING_MIN_SUPPORT_MS = 2 * FRONTAL_MOTION_WINDOW_MS;
+const RECEDING_MAX_TOE_DROP = 0.03;
+
+function quantile(sorted, fraction) {
+  const index = (sorted.length - 1) * fraction;
+  const lower = Math.floor(index);
+  return sorted[lower] + (index - lower) * (sorted[Math.ceil(index)] - sorted[lower]);
+}
+
+function recedingLead(separation) {
+  // Center the lead between its robust extrema to account for a persistent
+  // image offset between the foot lanes. Median-of-three removes isolated jumps.
+  const sorted = separation.slice().sort((a, b) => a - b);
+  const midpoint = (quantile(sorted, 0.1) + quantile(sorted, 0.9)) / 2;
+  return separation.map((value, i) => i === 0 || i === separation.length - 1
+    ? value - midpoint : median(separation.slice(i - 1, i + 2)) - midpoint);
+}
+
+function recedingFootTravel(from, to, side, aspect, torsoSize) {
+  const foot = from[side];
+  const nextFoot = to[side];
+  const heelDistance = Math.hypot((nextFoot.x - foot.x) * aspect, nextFoot.y - foot.y);
+  const toeDistance = Math.hypot((nextFoot.toe.x - foot.toe.x) * aspect, nextFoot.toe.y - foot.toe.y);
+  return (heelDistance + toeDistance) / (2 * torsoSize);
+}
+
+function recedingSupportCandidate(samples, signal, start, end, side, aspect) {
+  if (end - start < 3) return null;
+  let peak = signal[start];
+  for (let i = start + 1; i <= end; i++) peak = Math.max(peak, signal[i]);
+  if (peak < RECEDING_MIN_PHASE_PEAK) return null;
+
+  let best = null;
+  for (let i = start; i <= end; i++) {
+    const sample = samples[i];
+    if (signal[i] < RECEDING_MIN_LEAD || samples[end].time - sample.time < RECEDING_MIN_SUPPORT_MS) continue;
+    const window = motionWindow(samples, i, end);
+    if (!window) continue;
+    const [before, after] = window;
+    let settledThrough = after;
+    while (samples[settledThrough].time - sample.time < RECEDING_MIN_SUPPORT_MS) settledThrough++;
+    const observed = samples.slice(before, settledThrough + 1).every((frame, index, observations) =>
+      frame[side].toe && (index === 0 || frame.time - observations[index - 1].time <= MAX_TYPICAL_SAMPLE_MS));
+    if (!observed) continue;
+    // In a receding view, a persistently lowered forefoot while the heel
+    // slows is consistent with toe-down swing rather than settled support.
+    const toeDrop = median(samples.slice(i, after + 1).map(frame =>
+      (frame[side].toe.y - frame[side].heelY) / frame.torsoSize));
+    if (toeDrop > RECEDING_MAX_TOE_DROP) continue;
+    const remainsNearSupport = samples.slice(after, settledThrough + 1).every(frame =>
+      recedingFootTravel(sample, frame, side, aspect, sample.torsoSize) <= FRONTAL_SUPPORT_MARGIN);
+    if (!remainsNearSupport) continue;
+
+    const incoming = 1000 * recedingFootTravel(samples[before], sample, side, aspect, sample.torsoSize) /
+      (sample.time - samples[before].time);
+    const outgoing = 1000 * recedingFootTravel(sample, samples[after], side, aspect, sample.torsoSize) /
+      (samples[after].time - sample.time);
+    if (outgoing > RECEDING_MAX_SUPPORT_SPEED || !slowsAtSupport(incoming, outgoing)) continue;
+    const strength = (incoming - outgoing) / (outgoing + FRONTAL_MIN_DECELERATION) * Math.sqrt(signal[i] / peak);
+    if (strength > (best?.strength ?? 0)) best = { type: `${side}_heel_strike`, timestamp: sample.time, strength };
+  }
+  return best;
+}
+
+function wellSupportedRecedingContacts(samples, candidates) {
+  const events = suppressNearbyCandidates(candidates);
+  const { intervals } = deriveGaitQuality({
+    samples: samples.map(sample => ({ timestamp: sample.time, usable: true })),
+    events, startMs: samples[0].time, endMs: samples.at(-1).time
+  });
+
+  // Require four alternating contacts in one bout before showing automatic
+  // rear markers. Isolated pauses can resemble foot plants in this view.
+  const supportedTimes = new Set();
+  let start = 0;
+  for (let end = 1; end <= intervals.length; end++) {
+    if (end < intervals.length && intervals[end - 1].toMs === intervals[end].fromMs) continue;
+    if (end - start >= 3) {
+      supportedTimes.add(intervals[start].fromMs);
+      for (let i = start; i < end; i++) supportedTimes.add(intervals[i].toMs);
+    }
+    start = end;
+  }
+  const confirmedSides = new Map(events.map(event => [event.timestamp, event.type]));
+  return candidates.filter(candidate => supportedTimes.has(candidate.timestamp) &&
+    confirmedSides.get(candidate.timestamp) === candidate.type);
+}
+
+function recedingCandidates(samples, separation, aspect) {
+  // Express the inter-foot vector along the torso axis and normalize its
+  // length by the torso. Rigid camera zoom, roll and pan cannot change it.
+  const bodyRelativeLead = samples.map(({ left, right, torsoX, torsoY, torsoSize }) =>
+    ((right.x - left.x) * aspect * torsoX + (right.y - left.y) * torsoY) / torsoSize ** 2)
+    .sort((a, b) => a - b);
+  if (quantile(bodyRelativeLead, 0.9) - quantile(bodyRelativeLead, 0.1) < RECEDING_MIN_PHASE_PEAK) return [];
+
+  const lead = recedingLead(separation);
+  const rawCandidates = SIDES.flatMap((side, index) => {
+    const signal = index === 0 ? lead : lead.map(value => -value);
+    const candidates = [];
+    let start = 0;
+    for (let i = 0; i <= samples.length; i++) {
+      if (i < samples.length && signal[i] >= -0.02) continue;
+      const candidate = recedingSupportCandidate(samples, signal, start, i - 1, side, aspect);
+      if (candidate) candidates.push(candidate);
+      start = i + 1;
+    }
+    return candidates;
+  });
+  return wellSupportedRecedingContacts(samples, rawCandidates);
 }
 
 function frontalCandidates(samples, bodySize, aspect) {
@@ -437,6 +564,7 @@ function frontalCandidates(samples, bodySize, aspect) {
   if (Math.abs(scaleChange) < 0.075 * bodySize) return [];
   const direction = Math.sign(scaleChange);
   const separation = samples.map(sample => direction * (sample.left.y - sample.right.y) / sample.torsoSize);
+  if (direction < 0) return recedingCandidates(samples, separation, aspect);
   const candidates = [];
   for (const side of SIDES) {
     const sign = side === 'left' ? 1 : -1;
@@ -450,6 +578,27 @@ function frontalCandidates(samples, bodySize, aspect) {
     }
   }
   return candidates;
+}
+
+function omitUnconfirmedApproachEnd(events, samples) {
+  if (events.length < 5 || netMotion(samples, 'torsoSize') <= 0) return events;
+  const last = events.at(-1);
+  const before = events.at(-2);
+  const lastSample = samples.at(-1);
+  const side = last.type === 'left_heel_strike' ? 'left' : 'right';
+  if (lastSample.time - last.timestamp >= 2 * FRONTAL_MOTION_WINDOW_MS ||
+      !(lastSample[side].toe?.y >= .975)) return events;
+
+  // The selected range ends at the image edge, before the terminal shoe can
+  // be followed through settling. Only reject a short outlier against this
+  // foot's earlier intervals so sustained directional asymmetry is retained.
+  const durations = [];
+  for (let i = 1; i < events.length - 1; i++) {
+    if (events[i].type === events[i - 1].type) return events;
+    if (events[i].type === last.type) durations.push(events[i].timestamp - events[i - 1].timestamp);
+  }
+  if (last.type === before.type || !durations.length) return events;
+  return (last.timestamp - before.timestamp) * 1.5 < median(durations) ? events.slice(0, -1) : events;
 }
 
 /**
@@ -471,6 +620,7 @@ export function detectVideoContacts(frames = [], {
     const bodySize = median(samples.map(sample => sample.torsoSize));
     const candidates = plane === 'sagittal'
       ? sagittalCandidates(samples, aspect, bodySize, cameraNearSide) : frontalCandidates(samples, bodySize, aspect);
-    return suppressNearbyCandidates(candidates);
+    const events = suppressNearbyCandidates(candidates);
+    return plane === 'frontal' ? omitUnconfirmedApproachEnd(events, samples) : events;
   });
 }

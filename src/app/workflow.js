@@ -43,10 +43,18 @@ export function makeSessionContext({ sessionId, patientId, plane, captureMode, t
 
 export function fixFootContact(events, { action, timestamp, minTime, maxTime, windowMs = 180, isEligible = () => true }) {
   if (!Number.isFinite(timestamp) || timestamp < minTime || timestamp > maxTime) return null;
+  let start = -Infinity;
+  let end = Infinity;
+  for (const event of events) {
+    if (event.type !== 'visual_break') continue;
+    if (event.timestamp <= timestamp) start = Math.max(start, event.timestamp);
+    else end = Math.min(end, event.timestamp);
+  }
   let nearest = -1;
   let distance = Infinity;
   events.forEach((event, index) => {
     if (!isEligible(event)) return;
+    if (event.type === 'visual_break' ? action !== 'remove' : event.timestamp < start || event.timestamp >= end) return;
     const interval = Math.abs(event.timestamp - timestamp);
     if (interval < distance) {
       distance = interval;
@@ -60,6 +68,10 @@ export function fixFootContact(events, { action, timestamp, minTime, maxTime, wi
   } else if (action === 'left' || action === 'right') {
     if (distance <= windowMs) updated.splice(nearest, 1);
     updated.push({ timestamp, type: action + '_heel_strike', manual: true });
+  } else if (action === 'break') {
+    if (timestamp <= minTime || timestamp >= maxTime ||
+        events.some(event => event.type === 'visual_break' && event.timestamp === timestamp)) return null;
+    updated.push({ timestamp, type: 'visual_break', manual: true });
   } else {
     return null;
   }
@@ -111,6 +123,9 @@ export function assessSessionComparison(current, previous) {
   if (current.appVersion !== previous.appVersion ||
       (current.summary.measurementSchemaVersion ?? null) !== (previous.summary.measurementSchemaVersion ?? null)) {
     return { reason: 'different-version', rows: [] };
+  }
+  if ((current.summary.temporal?.basis ?? 'tracked') !== (previous.summary.temporal?.basis ?? 'tracked')) {
+    return { reason: 'different-contact-basis', rows: [] };
   }
 
   const conditions = compareConditions(current, previous);

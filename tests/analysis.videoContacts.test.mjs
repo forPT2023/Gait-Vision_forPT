@@ -62,6 +62,45 @@ function frontalFrame(timestamp, { moving = true, plants = APPROACH_PLANTS } = {
   });
 }
 
+const RECEDING_PLANTS = [
+  [625, 'right'], [1200, 'left'], [1675, 'right'],
+  [2225, 'left'], [2675, 'right'], [3200, 'left']
+];
+
+function recedingFrame(timestamp, laneOffset = 0) {
+  const progress = Math.max(0, timestamp - 200);
+  const torsoSize = 0.245 - 0.000037 * progress;
+  const footprint = (time, side) => {
+    const distance = Math.max(0, time - 200);
+    const sign = side === 'left' ? -1 : 1;
+    return {
+      x: 0.50 + sign * (0.066 - 0.000010 * distance),
+      y: 0.88 - 0.000060 * distance - sign * laneOffset
+    };
+  };
+  const feet = ['left', 'right'].map(side => {
+    const placements = RECEDING_PLANTS.filter(([, foot]) => side === foot).map(([time]) => time);
+    const previous = placements.findLast(time => time <= timestamp) ?? 0;
+    const next = placements.find(time => time > timestamp) ?? previous;
+    const duration = Math.min(325, (next - previous) * 0.42);
+    const phase = duration > 0 ? Math.max(0, 1 - (next - timestamp) / duration) : 0;
+    const lift = Math.sin(Math.PI * phase);
+    const from = footprint(previous, side);
+    const to = footprint(next, side);
+    return {
+      x: from.x + (to.x - from.x) * phase,
+      y: from.y + (to.y - from.y) * phase - 0.025 * lift,
+      toeDrop: 0.030 * Math.min(1, phase / 0.20, (1 - phase) / 0.13)
+    };
+  });
+  const frame = poses({ hipX: 0.50, hipY: 0.58 - 0.000021 * progress, torsoSize, feet, timestamp });
+  feet.forEach((foot, index) => {
+    const toe = index === 0 ? LM.LEFT_FOOT_INDEX : LM.RIGHT_FOOT_INDEX;
+    frame.landmarks[toe] = { x: foot.x, y: foot.y - 0.011 + foot.toeDrop, visibility: 0.95 };
+  });
+  return frame;
+}
+
 function samples(makeFrame, { begin = 0, end = 3900, samplingMs = 25 } = {}) {
   const frames = [];
   for (let i = begin; i <= end; i += samplingMs) frames.push(makeFrame(i));
@@ -213,6 +252,19 @@ test('frontal contacts follow support transitions as a person approaches the cam
   assert.ok(detectVideoContacts(frames, FRONTAL).every(event => originalTimes.has(event.timestamp)));
 });
 
+test('approaching gait excludes a short terminal candidate when the shoe runs out of follow-up at the image edge', () => {
+  const makeFrame = time => {
+    const frame = frontalFrame(time);
+    frame.timestamp = time <= 2525 ? time : Math.round(2525 + (time - 2525) * .6);
+    frame.landmarks[LM.RIGHT_FOOT_INDEX] = { ...frame.landmarks[LM.RIGHT_HEEL], y: .985 };
+    return frame;
+  };
+  const complete = detectVideoContacts(samples(makeFrame, { end: 3250 }), FRONTAL);
+  assert.equal(complete.length, 6);
+  const clipped = detectVideoContacts(samples(makeFrame, { end: 3175 }), FRONTAL);
+  assert.deepEqual(clipped, complete.slice(0, -1));
+});
+
 test('local foot settling detects a frontal contact when a prior swing shares the same lead phase', () => {
   const firstFootPositions = [
     [[0, 0.684], [250, 0.661], [400, 0.635], [525, 0.674375], [550, 0.674375]],
@@ -274,6 +326,68 @@ test('a visible but vertically inverted torso is not a frontal walking observati
     return frame;
   }, { end: 3250 });
   assert.equal(isVideoContactObservation(frames[0], 'frontal'), false);
+  assert.deepEqual(detectVideoContacts(frames, FRONTAL), []);
+});
+
+test('rear contacts distinguish a toe-down swing pause from support across projected foot lanes', () => {
+  const expected = RECEDING_PLANTS.map(([time, side]) => [side, time]);
+  for (const laneOffset of [-0.012, 0, 0.013]) {
+    const frames = samples(time => recedingFrame(time, laneOffset), { end: 3500 });
+    assertContacts(detectVideoContacts(frames, FRONTAL), expected, 25);
+  }
+});
+
+test('rear contact estimates withhold foot pauses when a toe-down pose persists', () => {
+  const toeDown = samples(time => {
+    const frame = recedingFrame(time);
+    for (const [heel, toe] of [[LM.LEFT_HEEL, LM.LEFT_FOOT_INDEX], [LM.RIGHT_HEEL, LM.RIGHT_FOOT_INDEX]]) {
+      frame.landmarks[toe].y = frame.landmarks[heel].y + 0.025;
+    }
+    return frame;
+  }, { end: 3500 });
+  assert.deepEqual(detectVideoContacts(toeDown, FRONTAL), []);
+});
+
+test('rear contacts require a visible forefoot through support', () => {
+  const earlier = RECEDING_PLANTS.slice(0, -1).map(([time, side]) => [side, time]);
+  const clipped = samples(recedingFrame, { end: 3250 });
+  assertContacts(detectVideoContacts(clipped, FRONTAL), earlier, 25);
+
+  const obscured = samples(time => {
+    const frame = recedingFrame(time);
+    if (time >= 3175 && time <= 3325) frame.landmarks[LM.LEFT_FOOT_INDEX].visibility = 0.3;
+    return frame;
+  }, { end: 3500 });
+  assertContacts(detectVideoContacts(obscured, FRONTAL), earlier, 25);
+});
+
+test('rear detection withholds short runs that do not corroborate successive alternating support', () => {
+  const shortRun = samples(recedingFrame, { end: 1900 });
+  assert.deepEqual(detectVideoContacts(shortRun, FRONTAL), []);
+});
+
+test('zoom and roll of a standing subject do not provide rear walking evidence', () => {
+  const aspect = FRONTAL.canvasWidth / FRONTAL.canvasHeight;
+  const frames = samples(time => {
+    const pose = recedingFrame(0);
+    for (const point of [LM.LEFT_HEEL, LM.LEFT_ANKLE, LM.LEFT_FOOT_INDEX]) pose.landmarks[point].x = 0.414;
+    for (const point of [LM.RIGHT_HEEL, LM.RIGHT_ANKLE, LM.RIGHT_FOOT_INDEX]) pose.landmarks[point].x = 0.586;
+    const angle = 8 * Math.PI / 180 * Math.sin(2 * Math.PI * time / 1000);
+    const scale = 1 - time * 0.00004;
+    const cosine = Math.cos(angle);
+    const sine = Math.sin(angle);
+    const landmarks = pose.landmarks.map(point => {
+      if (!point) return null;
+      const x = (point.x - 0.5) * aspect;
+      const y = point.y - 0.5;
+      return {
+        ...point,
+        x: 0.5 + scale * (x * cosine - y * sine) / aspect,
+        y: 0.5 + scale * (x * sine + y * cosine)
+      };
+    });
+    return { timestamp: time, landmarks };
+  }, { end: 3600 });
   assert.deepEqual(detectVideoContacts(frames, FRONTAL), []);
 });
 
