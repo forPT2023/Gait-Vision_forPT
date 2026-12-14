@@ -29,13 +29,13 @@ test('the same setup and review buttons follow the active device layout', () => 
   const setup = { parentElement: controls };
   const review = { parentElement: controls, classList: new Set() };
   review.classList.toggle = (name, active) => active ? review.classList.add(name) : review.classList.delete(name);
-  const analyze = { after: element => { element.parentElement = capture; } };
+  const choose = { after: element => { element.parentElement = capture; } };
   resultButtons.prepend = element => { element.parentElement = resultButtons; };
   controls.prepend = element => { element.parentElement = controls; };
   setup.after = element => { element.parentElement = controls; };
   const elements = {
     'phone-capture-actions': capture, 'phone-analysis-actions': progress, 'phone-result-actions': results,
-    'phone-result-buttons': resultButtons, 'btn-phone-stage-analyze': analyze, 'workflow-status': controls, 'btn-capture-setup': setup,
+    'phone-result-buttons': resultButtons, 'btn-phone-stage-video': choose, 'workflow-status': controls, 'btn-capture-setup': setup,
     'btn-result-review': review
   };
   const attributes = {};

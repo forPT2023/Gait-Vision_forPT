@@ -40,8 +40,12 @@
 .workflow-dialog :focus-visible, .workflow-action:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
 @media print { .workflow-dialog, .workflow-status { display: none !important; } }
 
-.result-review-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-.result-review-header h2 { margin: 0; }
+.workflow-dialog-header {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+  position: sticky; top: -1rem; z-index: 1; background: #111827;
+  margin: -1rem -1rem 0; padding: .8rem 1rem;
+}
+.workflow-dialog-header h2 { margin: 0; }
 .result-metrics {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.25rem), 1fr));
   gap: .45rem; margin-block: .65rem;

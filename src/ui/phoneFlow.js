@@ -31,7 +31,7 @@ export function applyPhoneFlowUi({ documentRef = document, state }) {
   const phone = view !== 'hidden';
   const reviewTarget = phone ? el('phone-result-buttons') : controls;
   if (setup.parentElement !== (phone ? capture : controls)) {
-    if (phone) el('btn-phone-stage-analyze').after(setup);
+    if (phone) el('btn-phone-stage-video').after(setup);
     else controls.prepend(setup);
   }
   if (review.parentElement !== reviewTarget) {

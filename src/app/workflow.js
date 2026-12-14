@@ -116,8 +116,11 @@ export function sessionMetricRows(record) {
   return rows;
 }
 
-// v3.10.84 changed the presentation of v3.10.83 measurements.
-const comparisonVersions = new Map([['Gait VISION forPT v3.10.84', 'Gait VISION forPT v3.10.83']]);
+// These interface updates use the same measurement methods as v3.10.83.
+const comparisonVersions = new Map([
+  ['Gait VISION forPT v3.10.84', 'Gait VISION forPT v3.10.83'],
+  ['Gait VISION forPT v3.10.85', 'Gait VISION forPT v3.10.83']
+]);
 
 export function assessSessionComparison(current, previous) {
   if (current.patientId !== previous.patientId) return { reason: 'different-patient', rows: [] };
