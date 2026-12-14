@@ -18,7 +18,18 @@
   <script type="importmap">
   {
     "imports": {
-      "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs"
+      "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs",
+      "./src/analysis/gaitQuality.js": "./src/analysis/gaitQuality.js?v=3.10.83",
+      "./src/analysis/footAngleRefinement.js": "./src/analysis/footAngleRefinement.js?v=3.10.83",
+      "./src/analysis/videoContacts.js": "./src/analysis/videoContacts.js?v=3.10.83",
+      "./src/analysis/result.js": "./src/analysis/result.js?v=3.10.83",
+      "./src/app/workflow.js": "./src/app/workflow.js?v=3.10.83",
+      "./src/report/quality.js": "./src/report/quality.js?v=3.10.83",
+      "./src/report/render.js": "./src/report/render.js?v=3.10.83",
+      "./src/report/summary.js": "./src/report/summary.js?v=3.10.83",
+      "./src/report/templates/frontal.js": "./src/report/templates/frontal.js?v=3.10.83",
+      "./src/storage/export.js": "./src/storage/export.js?v=3.10.83",
+      "./src/ui/workflow.js": "./src/ui/workflow.js?v=3.10.83"
     }
   }
   </script>
@@ -613,16 +624,23 @@
       </div>
       <label>動画上の位置 <input type="range" id="review-position" step=".001"></label>
       <output id="review-position-status"></output>
+      <div class="workflow-grid" id="review-contact-gaps" hidden>
+        <label>両足の追跡が途切れた区間 <select id="review-contact-gap"></select></label>
+      </div>
       <div class="workflow-grid"><label>波形の指標 <select id="review-metric"></select></label></div>
       <canvas id="review-plot" class="workflow-plot" width="640" height="110" aria-label="時系列波形と左右の接地。時間の変更は上のスライダーでも操作できます。"></canvas>
       <p class="workflow-note">接地の目印は上が左、下が右です。破線はステップ時間の集計に採用しなかった候補です。</p>
+      <p class="workflow-note" id="review-contact-gap-key" hidden>波形の灰色部分は、両足の追跡が途切れた区間です。</p>
       <details class="workflow-section">
         <summary>接地イベントを目視で修正</summary>
-        <p>動画を停止し、足が接地した位置で左・右を指定します。同じ観測区間の前後0.18秒以内に接地候補があれば置き換えます。候補を外して最初から付け直すこともできます。</p>
+        <p id="review-auto-contact-help">動画を停止し、足が接地した位置で左・右を指定します。同じ観測区間の前後0.18秒以内に接地候補があれば置き換えます。</p>
+        <p id="review-visual-contact-help" hidden>足が見える連続歩行の範囲で、左右すべての接地を順に指定します。歩行の中断や足が隠れた箇所では「ここで区切る」を押します。区切りは波形に白の破線で表示します。</p>
         <div class="workflow-actions">
+          <button type="button" data-foot-contact="visual" hidden>目視計測を始める（候補を外す）</button>
           <button type="button" data-foot-contact="left">左接地を設定</button>
           <button type="button" data-foot-contact="right">右接地を設定</button>
           <button type="button" data-foot-contact="remove">最寄りの接地を削除</button>
+          <button type="button" data-foot-contact="break" hidden>ここで区切る</button>
           <button type="button" data-foot-contact="clear">接地候補をすべて外す</button>
           <button type="button" data-foot-contact="reset">自動検出に戻す</button>
         </div>
@@ -721,7 +739,9 @@
     import { createLegTracker } from './src/analysis/legTracking.js';
     import { createFootAngleRefiner } from './src/analysis/footAngleRefinement.js';
     // The HTML and its contact detector must use the same release on existing Safari tabs.
-    import { detectVideoContacts, isVideoContactObservation } from './src/analysis/videoContacts.js?v=3.10.82';
+    import { detectVideoContacts, isVideoContactObservation } from './src/analysis/videoContacts.js?v=3.10.83';
+    import { planInitialContactRecovery, mergeInitialContactRecovery, supportsRecoveredInitialContact } from './src/analysis/contactRecovery.js?v=3.10.83';
+    import { planTerminalContactReview, captureTerminalContactRegion, estimateTerminalContactTime } from './src/analysis/terminalContact.js?v=3.10.83';
     import { createVideoAnalysisSampler, VIDEO_ANALYSIS_SAMPLE_RATE } from './src/video/analysisSampler.js';
     import { calcImagePlaneAngles, calcLandmarkQuality, QUALITY_THRESHOLD_HIGH, QUALITY_THRESHOLD_LOW } from './src/analysis/metrics.js';
     import { MAX_OBSERVATION_GAP_MS, segmentIncludesTimestamp } from './src/analysis/gaitQuality.js';
@@ -734,7 +754,7 @@
     import { buildReportHtml } from './src/report/render.js';
     import { addReportPagesToPdf, createPdfShareFile, sharePdfFile, usesIOSPdfSave } from './src/report/pdf.js';
     import { createReportSummary } from './src/report/summary.js';
-    import { APP_VERSION_LABEL, buildSessionId } from './src/config/app.js?v=3.10.82';
+    import { APP_VERSION_LABEL, buildSessionId } from './src/config/app.js?v=3.10.83';
     import { createChartController } from './src/ui/charts.js';
     import { applyPatientValidationUI, applyPlaneModeUI, disableRecordButton, enableAnalysisExportButtons, formatPatientDisplay, getVideoSharePresentation, setRecordButtonForActiveAnalysis, setRecordButtonForActiveRecording, setRecordButtonForCameraMode, setRecordButtonForVideoMode } from './src/ui/controls.js';
     import { applyDeviceModeUi, detectDeviceMode } from './src/ui/deviceMode.js';
@@ -759,7 +779,7 @@
     import { buildExportFrames, createSourceFrameRateSampler, drawVideoInRealTime, normalizeVideoRange, seekDecodedVideoFrame, withVideoDeadline } from './src/video/export.js';
 
     // ── VERSION TAG (for cache-busting verification) ──────────────────────────────
-    console.log('[Gait-Vision] v3.10.82 loaded — preserve observed frontal contact timing');
+    console.log('[Gait-Vision] v3.10.83 loaded — frontal contacts and visual review');
 
     // ── DEBUG LOG PANEL (スマホ Safari 診断用) ────────────────────────────────────
     // sessionStorage にログを永続化することで、画面がリセットされた後でも読み出せる。
@@ -857,6 +877,7 @@
     })();
 
     let poseLandmarker = null;
+    let getContactRecoveryLandmarker = null;
     let poseInferenceReady = false;
     let poseInitialization = null;
     let currentPlane = 'frontal';
@@ -1629,6 +1650,14 @@
           if (delegate === 'CPU') throw error;
           console.warn('[MediaPipe] GPU delegate failed, falling back to CPU:', error);
           poseLandmarker = await create('CPU');
+          delegate = 'CPU';
+        }
+        if (delegate === 'GPU') {
+          let recoveryDetector;
+          getContactRecoveryLandmarker = () => recoveryDetector ??= create('CPU').catch(error => {
+            recoveryDetector = null;
+            throw error;
+          });
         }
 
         lastDetectForVideoTimestamp = -1;
@@ -2102,6 +2131,7 @@
         totalProcessedFrames: result.processedFrames,
         gaitEvents: result.events,
         coverage: result.measurement.coverage,
+        contactCoverage: result.measurement.contactCoverage,
         temporal: result.measurement.temporal,
         kneePeaks: result.measurement.kneePeaks,
         calibration,
@@ -2115,6 +2145,7 @@
         frames: result.poseFrames, events, samples: result.samples,
         startMs: result.observationStartMs, endMs: result.observationEndMs,
         plane: result.context.plane, camera: result.context.conditions.camera,
+        visualTiming: result.visualTiming,
         nominalFps: result.context.captureMode === 'video' ? VIDEO_ANALYSIS_SAMPLE_RATE : null
       });
       result.frames = result.measurement.frames;
@@ -2152,7 +2183,7 @@
       return pendingPersistence;
     }
 
-    async function completeAnalysis({ reason, endSec } = {}) {
+    async function completeAnalysis({ reason, endSec, recovered } = {}) {
       if (!isAnalyzing || !currentSession) return;
       if (analysisVideoRange) {
         if (Number.isFinite(endSec)) analysisVideoRange = {
@@ -2169,6 +2200,14 @@
           canvasWidth: analysisCanvasWidth, canvasHeight: analysisCanvasHeight,
           sourceFps: isVideo ? sourceFrameRateSampler.getObservedRate() : null
         });
+        if (recovered) {
+          const terminal = gaitEvents.at(-1);
+          if (recovered.terminal && terminal?.timestamp === recovered.terminal.original) {
+            gaitEvents[gaitEvents.length - 1] = { ...terminal, timestamp: recovered.terminal.timestamp };
+          }
+          gaitEvents = [...recovered.events, ...gaitEvents];
+          for (const index of recovered.indices) observationSamples[index].contactUsable = true;
+        }
         const endMs = analysisVideoRange
           ? Math.max(analysisVideoRange.endSec * 1000 + mpTimestampOffset, observationStartMs)
           : getCurrentMediaPipeTimestamp();
@@ -2208,23 +2247,27 @@
     async function correctContact(action, timeSec) {
       const result = completedResult;
       if (!result?.url || !Number.isFinite(result.mpStart) || correctionPending) return '修正できる解析結果がありません。';
+      if (action === 'visual' && result.context.plane !== 'frontal') return '目視計測は前額面の動画で使えます。';
+      const visualTiming = action === 'visual' || (result.visualTiming && action !== 'reset');
+      if (action === 'break' && !visualTiming) return '目視計測で歩行区間を分けられます。';
       let events;
       if (action === 'reset') events = result.automaticEvents;
-      else if (action === 'clear') events = [];
+      else if (action === 'clear' || action === 'visual') events = [];
       else {
         const timestamp = Math.round(result.mpStart + (timeSec - result.videoStartSec) * 1000);
         const segment = result.measurement.segments.find(candidate => segmentIncludesTimestamp([candidate], timestamp));
-        if (!segment) return '両足を連続して確認できる区間で接地を修正してください。';
+        if (!visualTiming && !segment) return 'この時刻は両足の追跡が途切れています。元動画で接地が見える場合は、目視計測に切り替えられます。';
         events = fixFootContact(result.events, {
           action, timestamp,
           minTime: result.observationStartMs, maxTime: result.observationEndMs,
-          isEligible: event => segmentIncludesTimestamp([segment], event.timestamp)
+          isEligible: visualTiming ? event => event.manual === true : event => segmentIncludesTimestamp([segment], event.timestamp)
         });
       }
       if (!events) return 'その時刻には修正できる接地がありません。解析データがある位置を選んでください。';
       correctionPending = true;
       syncWorkflowUi();
       try {
+        result.visualTiming = visualTiming;
         updateGaitMeasurements(result, events);
         gaitEvents = result.events;
         analysisData = result.frames;
@@ -2233,6 +2276,8 @@
         await pendingPersistence;
         await persistResult(result, { update: true });
         if (action === 'reset') return '自動検出結果に戻しました。';
+        if (action === 'visual') return '目視計測に切り替えました。左右の接地を指定してください。';
+        if (action === 'break') return 'ここで歩行区間を分けました。区切りは最寄りの接地と同じ操作で削除できます。';
         if (action === 'clear') return '接地候補を外しました。動画を確認し、左・右の接地を設定してください。';
         return '接地イベントと歩行指標を更新しました。';
       } finally { correctionPending = false; syncWorkflowUi(); }
@@ -2478,6 +2523,121 @@
         const isCurrent = () => isAnalyzing && analysisData === activeAnalysisData;
         let scheduledChartAt = 0;
 
+        async function retryInitialContacts() {
+          if (analysisPlane !== 'frontal' || camera !== '正面' || !analysisData.length) return null;
+          const dimensions = { canvasWidth: analysisCanvasW, canvasHeight: analysisCanvasH };
+          const plan = planInitialContactRecovery(contactFrames, { ...dimensions, warmupFrames });
+          if (!plan) return null;
+          const options = { ...dimensions, plane: analysisPlane, sourceFps: sourceFrameRateSampler.getObservedRate() };
+          const originalEvents = detectVideoContacts(contactFrames, options);
+          if (!originalEvents.length || !isCurrent()) return null;
+          const { videoWidth, videoHeight } = videoElement;
+          const rect = calcVideoDrawRect(analysisCanvasW, analysisCanvasH, videoWidth, videoHeight);
+          if (videoFrameCallbackHandle !== null) videoElement.cancelVideoFrameCallback?.(videoFrameCallbackHandle);
+          videoFrameCallbackHandle = null;
+          saveState = '動画の先頭で足元を再追跡中…';
+          syncWorkflowUi();
+          const timestamps = new Set(contactFrames.slice(0, plan.endIndex + 1).map(frame => frame.timestamp));
+          const retryEndSec = (contactFrames[plan.endIndex].timestamp - mpTimestampOffset) / 1000;
+          const range = { startSec: selectedRange.startSec, endSec: Math.min(selectedRange.endSec, retryEndSec + .01) };
+          const recoveryCanvas = document.createElement('canvas');
+          const context = recoveryCanvas.getContext('2d');
+          if (!context) return null;
+
+          async function retryProjection(detector, { x, y, w, h }) {
+            recoveryCanvas.width = Math.max(1, Math.round(w * rect.w));
+            recoveryCanvas.height = Math.max(1, Math.round(h * rect.h));
+            const retry = createVideoAnalysisSampler({ video: videoElement, range, signal: fileAbort.signal });
+            const tracker = createLegTracker({ plane: analysisPlane, canvasWidth: analysisCanvasW, canvasHeight: analysisCanvasH });
+            const retriedFrames = [];
+            const offset = lastDetectForVideoTimestamp + 100 - contactFrames[0].timestamp;
+            const remap = point => ({ ...point,
+              x: (rect.x + rect.w * (x + point.x * w)) / analysisCanvasW,
+              y: (rect.y + rect.h * (y + point.y * h)) / analysisCanvasH,
+              z: point.z * w * rect.w / analysisCanvasW
+            });
+            // End any cached pose track before measuring the initial prefix.
+            for (let pass = 0; pass < 2; pass++) {
+              fileAbort.signal.throwIfAborted();
+              lastDetectForVideoTimestamp += 34;
+              await detector.detectForVideo(recoveryCanvas, lastDetectForVideoTimestamp);
+            }
+            for (let sec = await retry.next(); sec !== null && isCurrent(); sec = await retry.next()) {
+              const timestamp = getCurrentMediaPipeTimestamp(sec);
+              if (!timestamps.has(timestamp) || timestamp + offset <= lastDetectForVideoTimestamp) continue;
+              lastDetectForVideoTimestamp = timestamp + offset;
+              context.drawImage(videoElement, x * videoWidth, y * videoHeight, w * videoWidth, h * videoHeight,
+                0, 0, recoveryCanvas.width, recoveryCanvas.height);
+              const result = await detector.detectForVideo(recoveryCanvas, lastDetectForVideoTimestamp);
+              if (!isCurrent()) return null;
+              if (!result.landmarks?.[0]) { tracker.reset(); continue; }
+              const tracked = tracker.update({ timestamp, landmarks: result.landmarks[0].map(remap),
+                worldLandmarks: result.worldLandmarks?.[0] });
+              const frame = { ...tracked, timestamp };
+              frame.contactUsable = isVideoContactObservation(frame, analysisPlane);
+              retriedFrames.push(frame);
+            }
+            if (!isCurrent()) return null;
+            const merged = mergeInitialContactRecovery(contactFrames, retriedFrames, plan, dimensions);
+            if (!merged.recoveredIndices.length) return null;
+            const firstOriginal = originalEvents[0];
+            // Accept one independently supported alternating contact without
+            // moving any original timestamps or filling missing angle data.
+            const events = detectVideoContacts(merged.frames, options).filter(event =>
+              event.timestamp <= firstOriginal.timestamp - 300 && event.type !== firstOriginal.type &&
+              supportsRecoveredInitialContact(event, merged, dimensions));
+            return events.length === 1 ? { events, indices: merged.recoveredIndices } : null;
+          }
+
+          let recovered;
+          try {
+            const cropped = await retryProjection(poseLandmarker, plan.crop);
+            recovered = cropped;
+            if (!recovered && isCurrent() && getContactRecoveryLandmarker) {
+              const detector = await withVideoDeadline(getContactRecoveryLandmarker(), {
+                signal: fileAbort.signal, timeoutMs: 6000, message: 'Timed out loading the alternate pose detector'
+              });
+              if (!isCurrent()) return null;
+              recovered = await retryProjection(detector, { x: 0, y: 0, w: 1, h: 1 });
+            }
+          } catch (error) {
+            if (!fileAbort.signal.aborted) console.warn('[Analysis] Initial foot tracking retry failed:', error);
+            return null;
+          }
+          if (!recovered || !isCurrent() || originalEvents.length < 3) return recovered;
+          const last = originalEvents.at(-1);
+          const previous = originalEvents.at(-2);
+          const review = planTerminalContactReview(contactFrames, last, dimensions);
+          if (!review || last.type === previous.type) return recovered;
+
+          // Check the end of a recovered walk using source texture. No
+          // landmarks are rerun and an unconfirmed optical estimate is ignored.
+          const firstSlot = Math.round((contactFrames[review.startIndex].timestamp - observationStartMs) * VIDEO_ANALYSIS_SAMPLE_RATE / 1000);
+          const count = review.endIndex - review.startIndex + 1;
+          const terminalSampler = createVideoAnalysisSampler({ video: videoElement, signal: fileAbort.signal,
+            range: { startSec: selectedRange.startSec + firstSlot / VIDEO_ANALYSIS_SAMPLE_RATE,
+              endSec: Math.min(selectedRange.endSec, selectedRange.startSec + (firstSlot + count) / VIDEO_ANALYSIS_SAMPLE_RATE) } });
+          recoveryCanvas.width = analysisCanvasW;
+          recoveryCanvas.height = analysisCanvasH;
+          const regions = [];
+          try {
+            for (let index = review.startIndex; index <= review.endIndex; index++) {
+              const sec = await terminalSampler.next();
+              if (!isCurrent() || sec === null || Math.abs(getCurrentMediaPipeTimestamp(sec) - contactFrames[index].timestamp) > 1) return recovered;
+              context.clearRect(0, 0, analysisCanvasW, analysisCanvasH);
+              context.drawImage(videoElement, rect.x, rect.y, rect.w, rect.h);
+              regions.push(captureTerminalContactRegion(context, review));
+            }
+            const timestamp = estimateTerminalContactTime(review, regions);
+            if (timestamp < last.timestamp && timestamp - previous.timestamp >= 300) {
+              recovered.terminal = { original: last.timestamp, timestamp };
+            }
+          } catch (error) {
+            if (!fileAbort.signal.aborted) console.warn('[Analysis] Terminal foot motion review failed:', error);
+          }
+          return recovered;
+        }
+
         function scheduleNext() {
           if (!isCurrent()) return;
           if (sampler) {
@@ -2492,7 +2652,8 @@
             const videoTime = await sampler.next();
             if (!isCurrent()) return;
             if (videoTime === null) {
-              void completeAnalysis({ reason: 'ended', endSec: selectedRange.endSec });
+              const recovered = await retryInitialContacts();
+              if (isCurrent()) void completeAnalysis({ reason: 'ended', endSec: selectedRange.endSec, recovered });
               return;
             }
             await processFrame(videoTime);

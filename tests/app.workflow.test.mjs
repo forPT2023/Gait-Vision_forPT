@@ -99,6 +99,18 @@ test('corrections cannot replace a candidate belonging to another observed segme
   ]);
 });
 
+test('visual contact replacement stays within the marked walking bout', () => {
+  const options = { minTime: 0, maxTime: 3000 };
+  const event = (type, timestamp) => ({ type, timestamp, manual: true });
+  const stop = event('visual_break', 1850);
+  const left = event('left_heel_strike', 1930);
+  const original = [event('right_heel_strike', 1600), stop, left];
+  const edited = fixFootContact(original, { ...options, action: 'right', timestamp: 1770 });
+  assert.deepEqual(edited, [event('right_heel_strike', 1770), stop, left]);
+  assert.deepEqual(fixFootContact(edited, { ...options, action: 'remove', timestamp: 1850 }), [edited[0], left]);
+  assert.equal(fixFootContact(edited, { ...options, action: 'break', timestamp: 1850 }), null);
+});
+
 test('updated histories compare directional times and near-side knee ROM, and require matching speed distance', () => {
   const summary = {
     measurementSchemaVersion: 2, avgSpeed: 1, avgLeftKnee: 10,

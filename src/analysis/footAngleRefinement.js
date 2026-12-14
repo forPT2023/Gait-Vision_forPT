@@ -49,21 +49,23 @@ function captureRegion(context, points, margin, width, height) {
   const y = Math.max(0, Math.floor(Math.min(...points.map(point => point.y)) - margin));
   const right = Math.min(width, Math.ceil(Math.max(...points.map(point => point.x)) + margin + 1));
   const bottom = Math.min(height, Math.ceil(Math.max(...points.map(point => point.y)) + margin + 1));
-  const cropWidth = right - x;
-  const cropHeight = bottom - y;
-  if (cropWidth <= 0 || cropHeight <= 0 || cropWidth * cropHeight > MAX_CAPTURE_PIXELS) return null;
+  return captureFootPatchRegion(context, { x, y, width: right - x, height: bottom - y });
+}
+
+export function captureFootPatchRegion(context, { x, y, width, height }) {
+  if (width <= 0 || height <= 0 || width * height > MAX_CAPTURE_PIXELS) return null;
   let rgba;
   try {
-    rgba = context.getImageData(x, y, cropWidth, cropHeight).data;
+    rgba = context.getImageData(x, y, width, height).data;
   } catch {
     return null;
   }
-  if (rgba?.length !== 4 * cropWidth * cropHeight) return null;
-  const pixels = new Uint8Array(cropWidth * cropHeight);
+  if (rgba?.length !== 4 * width * height) return null;
+  const pixels = new Uint8Array(width * height);
   for (let i = 0; i < pixels.length; i++) {
     pixels[i] = (77 * rgba[4 * i] + 150 * rgba[4 * i + 1] + 29 * rgba[4 * i + 2]) >> 8;
   }
-  return pyramid({ x, y, width: cropWidth, height: cropHeight, pixels });
+  return pyramid({ x, y, width, height, pixels });
 }
 
 function pyramid(region) {
@@ -174,7 +176,7 @@ function findPatch(previous, current, point, radius, searchRadius) {
   return match;
 }
 
-function followPatchCenter(previous, current, point, radius, searchRadius) {
+export function followPatchCenter(previous, current, point, radius, searchRadius) {
   const forward = findPatch(previous, current, point, radius, searchRadius);
   if (!forward) return null;
   const backward = findPatch(current, previous, forward, radius, searchRadius);

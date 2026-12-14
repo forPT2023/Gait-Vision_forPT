@@ -591,6 +591,15 @@ test('v3 CSV adds raw and smoothed angles and timing provenance after the legacy
   assert.equal(record.symmetry_right_to_left_mean_ms, '500.0');
 });
 
+test('CSV records each visual result separately from automated foot tracking', () => {
+  const summary = { measurementSchemaVersion: 3, reportPlane: 'frontal',
+    contactCoverage: { coverageRatio: .625, longestUncoveredMs: 1000 }, temporal: { basis: 'visual' } };
+  const [header, row] = buildAnalysisCsv([{ elapsedMs: 100 }], { bom: '', summary }).trimEnd().split('\n');
+  assert.equal(header.split(',').length, row.split(',').length);
+  assert.match(header, /contact_timing_basis,contact_coverage_percent,contact_longest_gap_ms$/);
+  assert.match(row, /,visual,62\.5,1000$/);
+});
+
 test('v3 sagittal CSV keeps legacy reference-angle columns and records the original model-angle estimates separately', () => {
   const points = [{ elapsedMs: 100, angles: { leftHip: 0, rightAnkle: 85 }, leftHip: 10, rightAnkle: 88 }];
   const summary = {

@@ -1,10 +1,11 @@
 import { renderMetricCard } from '../metricCard.js';
 
 export function renderFrontalPrimaryMetrics(summary) {
+  const timing = summary.temporal?.basis === 'visual' ? '目視' : '推定';
   const items = [
     ['speed', '歩行速度（距離・時間）', summary.avgSpeed, 2, ' m/s'],
-    ['cadence', 'ケイデンス（推定）', summary.avgCadence, 0, ' 歩/分'],
-    ['symmetry', 'ステップ時間の対称性（推定）', summary.avgSymmetry, 1, ' %'],
+    ['cadence', `ケイデンス（${timing}）`, summary.avgCadence, 0, ' 歩/分'],
+    ['symmetry', `ステップ時間の対称性（${timing}）`, summary.avgSymmetry, 1, ' %'],
     ['trunk', '体幹側方傾斜（参考）', summary.avgTrunk, 1, '°']
   ];
   return `

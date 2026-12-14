@@ -65,7 +65,19 @@ export function segmentIncludesTimestamp(segments, time) {
   return false;
 }
 
-function measureCoverage(samples, observationSegments, startMs, endMs, nominalFps) {
+function findGaps(segments, startMs, endMs) {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return [];
+  const gaps = [];
+  let previousEnd = startMs;
+  for (const segment of segments) {
+    if (segment.startMs > previousEnd) gaps.push({ startMs: previousEnd, endMs: segment.startMs });
+    previousEnd = segment.endMs;
+  }
+  if (endMs > previousEnd) gaps.push({ startMs: previousEnd, endMs });
+  return gaps;
+}
+
+function measureCoverage(samples, observationSegments, startMs, endMs, nominalFps, isUsable = isObserved) {
   const expectedMs = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
     ? endMs - startMs : null;
   const observedMs = observationSegments.reduce((total, segment) => total + segment.endMs - segment.startMs, 0);
@@ -80,20 +92,9 @@ function measureCoverage(samples, observationSegments, startMs, endMs, nominalFp
   if (Number.isFinite(previous) && Number.isFinite(endMs)) {
     maxGapMs = Math.max(maxGapMs ?? 0, endMs - previous);
   }
-  let longestUncoveredMs = null;
-  if (expectedMs !== null) {
-    if (!observationSegments.length) {
-      longestUncoveredMs = expectedMs;
-    } else {
-      let end = startMs;
-      longestUncoveredMs = 0;
-      for (const segment of observationSegments) {
-        longestUncoveredMs = Math.max(longestUncoveredMs, segment.startMs - end);
-        end = segment.endMs;
-      }
-      longestUncoveredMs = Math.max(longestUncoveredMs, endMs - end);
-    }
-  }
+  const longestUncoveredMs = expectedMs === null ? null
+    : findGaps(observationSegments, startMs, endMs)
+      .reduce((longest, gap) => Math.max(longest, gap.endMs - gap.startMs), 0);
   let reason = null;
   if (expectedMs === null) reason = 'unknown-duration';
   else if (!processedFrames) reason = 'no-frames';
@@ -101,7 +102,7 @@ function measureCoverage(samples, observationSegments, startMs, endMs, nominalFp
 
   return {
     expectedMs, observedMs, coverageRatio, processedFrames,
-    usableFrames: samples.filter(isObserved).length,
+    usableFrames: samples.filter(isUsable).length,
     expectedFrames: expectedMs !== null && Number.isFinite(nominalFps) && nominalFps > 0
       ? Math.round(expectedMs * nominalFps / 1000) : null,
     effectiveFps: expectedMs === null ? null : processedFrames * 1000 / expectedMs,
@@ -189,6 +190,15 @@ function candidateRuns(events, segments) {
   return { runs, candidateEdges };
 }
 
+function visualSegments(events, startMs, endMs) {
+  const breaks = [...new Set(events.filter(event => event?.manual && event.type === 'visual_break' &&
+    event.timestamp > startMs && event.timestamp < endMs).map(event => event.timestamp))]
+    .sort((a, b) => a - b);
+  const boundaries = [startMs, ...breaks];
+  return boundaries.map((start, index) => ({ id: index, startMs: start,
+    endMs: index < breaks.length ? breaks[index] - 1 : endMs }));
+}
+
 function areConsecutiveSteps(previous, next) {
   return previous?.segmentId === next.segmentId &&
     previous.toMs === next.fromMs && previous.toSide === next.fromSide;
@@ -263,19 +273,25 @@ function summarizeIntervals(intervals, symmetryIntervals, coverage, candidateEdg
 /**
  * Use media timestamps, not elapsed wall time during playback, for samples,
  * contacts and the expected analyzed range. At most one attempted inference
- * per media timestamp is counted. Manual contacts obey the same continuity
- * checks as automatic candidates.
+ * per media timestamp is counted. Corrections use the tracked segments. A
+ * separate visual measurement uses only explicitly entered video contacts.
  */
-export function deriveGaitQuality({ samples = [], events = [], startMs, endMs, nominalFps } = {}) {
+export function deriveGaitQuality({ samples = [], events = [], startMs, endMs, nominalFps, visualTiming = false } = {}) {
   const aligned = normalizeSamples(samples, startMs, endMs);
   const observationSegments = buildSegments(aligned, isObserved);
   const segments = buildSegments(aligned, isContactObservable);
   const coverage = measureCoverage(aligned, observationSegments, startMs, endMs, nominalFps);
-  const { runs, candidateEdges } = candidateRuns(events, segments);
+  const contactCoverage = measureCoverage(aligned, segments, startMs, endMs, nominalFps, isContactObservable);
+  const contactGaps = findGaps(segments, startMs, endMs);
+  const reviewedRange = visualTiming && coverage.expectedMs !== null && aligned.length > 0;
+  const timingSegments = visualTiming ? (reviewedRange ? visualSegments(events, startMs, endMs) : []) : segments;
+  const timingEvents = visualTiming ? events.filter(event => event?.manual === true) : events;
+  const { runs, candidateEdges } = candidateRuns(timingEvents, timingSegments);
   const intervals = runs.flatMap(removeLikelyInterruptions);
   const symmetryIntervals = getSymmetryIntervals(intervals);
-  const temporal = summarizeIntervals(intervals, symmetryIntervals, coverage, candidateEdges);
-  return { coverage, segments, intervals, symmetryIntervals, temporal };
+  const temporal = summarizeIntervals(intervals, symmetryIntervals, reviewedRange ? {} : coverage, candidateEdges);
+  if (visualTiming) temporal.basis = 'visual';
+  return { coverage, contactCoverage, contactGaps, segments, intervals, symmetryIntervals, temporal };
 }
 
 /**

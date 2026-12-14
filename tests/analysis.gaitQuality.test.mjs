@@ -57,10 +57,33 @@ test('visible knee frames may continue while contact visibility breaks step pair
     startMs: 1000, endMs: 3500
   });
   assert.equal(quality.coverage.coverageRatio, 1);
+  assert.equal(quality.contactCoverage.coverageRatio, .96);
+  assert.equal(quality.contactCoverage.longestUncoveredMs, 100);
+  assert.deepEqual(quality.contactGaps, [{ startMs: 1850, endMs: 1950 }]);
   assert.deepEqual(endpoints(quality), [[1100, 1500], [2000, 2300], [2300, 2700]]);
   assert.equal(segmentIncludesTimestamp(quality.segments, 1850), true);
   assert.equal(segmentIncludesTimestamp(quality.segments, 1900), false);
   assert.equal(segmentIncludesTimestamp(quality.segments, 1950), true);
+});
+
+test('explicit visual timing uses only marked contacts and respects a break in the visible walk', () => {
+  const samples = sampled(0, 3000).map(sample => ({ ...sample, usable: false, contactUsable: false }));
+  const events = [R(20), R(1000), ...[L(200), R(700), L(1200), R(1700), L(2250), R(2750)]
+    .map(event => ({ ...event, manual: true }))];
+  const options = { samples, startMs: 0, endMs: 3000 };
+  const tracked = deriveGaitQuality({ ...options, events });
+  assert.equal(tracked.temporal.cadenceSpm, null);
+  const visual = deriveGaitQuality({ ...options, events, visualTiming: true });
+  assert.equal(visual.temporal.basis, 'visual');
+  assert.equal(visual.temporal.acceptedIntervals, 5);
+  assert.equal(visual.temporal.cadenceSpm, 60000 * 5 / 2550);
+  assert.equal(visual.contactCoverage.coverageRatio, 0);
+  assert.deepEqual(visual.segments, []);
+
+  const separated = deriveGaitQuality({ ...options, visualTiming: true,
+    events: [...events, { type: 'visual_break', timestamp: 1200, manual: true }] });
+  assert.deepEqual(endpoints(separated), [[200, 700], [1200, 1700], [1700, 2250], [2250, 2750]]);
+  assert.equal(separated.temporal.symmetryPct, null);
 });
 
 test('wide unsampled gap remains separate even if all attempted frames were valid', () => {

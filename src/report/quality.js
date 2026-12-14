@@ -10,6 +10,13 @@ export function formatCoverage(coverage) {
     ' ／ 最長の欠測 ' + (coverage.longestUncoveredMs / 1000).toFixed(2) + ' 秒';
 }
 
+export function formatContactCoverage(coverage) {
+  if (!Number.isFinite(coverage?.coverageRatio)) return '';
+  return '両足の追跡 ' + (coverage.coverageRatio * 100).toFixed(1) + '%（' +
+    (coverage.observedMs / 1000).toFixed(2) + ' / ' + (coverage.expectedMs / 1000).toFixed(2) +
+    ' 秒）。追跡できなかった最長区間 ' + (coverage.longestUncoveredMs / 1000).toFixed(2) + ' 秒。';
+}
+
 export function formatCalibration(calibration) {
   if (!calibration) return '';
   const { distanceMeters, startSec, endSec } = calibration;
