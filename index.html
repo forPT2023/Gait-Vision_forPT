@@ -721,7 +721,7 @@
     import { createLegTracker } from './src/analysis/legTracking.js';
     import { createFootAngleRefiner } from './src/analysis/footAngleRefinement.js';
     // The HTML and its contact detector must use the same release on existing Safari tabs.
-    import { detectVideoContacts, isVideoContactObservation } from './src/analysis/videoContacts.js?v=3.10.81';
+    import { detectVideoContacts, isVideoContactObservation } from './src/analysis/videoContacts.js?v=3.10.82';
     import { createVideoAnalysisSampler, VIDEO_ANALYSIS_SAMPLE_RATE } from './src/video/analysisSampler.js';
     import { calcImagePlaneAngles, calcLandmarkQuality, QUALITY_THRESHOLD_HIGH, QUALITY_THRESHOLD_LOW } from './src/analysis/metrics.js';
     import { MAX_OBSERVATION_GAP_MS, segmentIncludesTimestamp } from './src/analysis/gaitQuality.js';
@@ -734,7 +734,7 @@
     import { buildReportHtml } from './src/report/render.js';
     import { addReportPagesToPdf, createPdfShareFile, sharePdfFile, usesIOSPdfSave } from './src/report/pdf.js';
     import { createReportSummary } from './src/report/summary.js';
-    import { APP_VERSION_LABEL, buildSessionId } from './src/config/app.js?v=3.10.81';
+    import { APP_VERSION_LABEL, buildSessionId } from './src/config/app.js?v=3.10.82';
     import { createChartController } from './src/ui/charts.js';
     import { applyPatientValidationUI, applyPlaneModeUI, disableRecordButton, enableAnalysisExportButtons, formatPatientDisplay, getVideoSharePresentation, setRecordButtonForActiveAnalysis, setRecordButtonForActiveRecording, setRecordButtonForCameraMode, setRecordButtonForVideoMode } from './src/ui/controls.js';
     import { applyDeviceModeUi, detectDeviceMode } from './src/ui/deviceMode.js';
@@ -759,7 +759,7 @@
     import { buildExportFrames, createSourceFrameRateSampler, drawVideoInRealTime, normalizeVideoRange, seekDecodedVideoFrame, withVideoDeadline } from './src/video/export.js';
 
     // ── VERSION TAG (for cache-busting verification) ──────────────────────────────
-    console.log('[Gait-Vision] v3.10.81 loaded — refined frontal video contacts');
+    console.log('[Gait-Vision] v3.10.82 loaded — preserve observed frontal contact timing');
 
     // ── DEBUG LOG PANEL (スマホ Safari 診断用) ────────────────────────────────────
     // sessionStorage にログを永続化することで、画面がリセットされた後でも読み出せる。

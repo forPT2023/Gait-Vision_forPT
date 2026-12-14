@@ -324,6 +324,22 @@ function slowsAtSupport(before, after) {
   return before - after >= FRONTAL_MIN_DECELERATION && after <= FRONTAL_MAX_RETAINED_SPEED * before;
 }
 
+function oppositeProjectionSpike(samples, index, direction, side) {
+  // A single projected jump that reverses direction can create an artificial
+  // separation peak when the other foot otherwise appears to have settled.
+  const sample = samples[index];
+  const before = samples[index - 1];
+  const after = samples[index + 1];
+  if (!before || !after || Math.max(sample.time - before.time, after.time - sample.time) > MAX_TYPICAL_SAMPLE_MS) return false;
+  const opposite = side === 'left' ? 'right' : 'left';
+  const beforeY = direction * (before[opposite].y - sample[opposite].y);
+  const afterY = direction * (after[opposite].y - sample[opposite].y);
+  if (Math.min(beforeY, afterY) <= 0) return false;
+  const elapsed = (sample.time - before.time) / (after.time - before.time);
+  const residual = (1 - elapsed) * beforeY + elapsed * afterY;
+  return residual > 2 * FRONTAL_SUPPORT_MARGIN * sample.torsoSize;
+}
+
 function plantedFootIndex(samples, signal, start, peakIndex, end, direction, side, aspect) {
   // Relative separation identifies a possible support phase. Estimate its
   // projected ground position from the leading foot itself, using the upper
@@ -336,11 +352,12 @@ function plantedFootIndex(samples, signal, start, peakIndex, end, direction, sid
   const supportLevel = leadingFootPositions[Math.floor(0.75 * (leadingFootPositions.length - 1))];
   const referenceAtPeak = median(samples.slice(peakIndex, Math.min(peakIndex + 3, end + 1))
     .map(sample => sample[side].y));
-  let firstPlanted = null;
+  let localFootContact = null;
+  let initialContact = null;
+  let sustainedCrestContact = null;
   for (let i = start + 1; i < end; i++) {
     if (signal[i] < Math.max(0.03, 0.17 * signal[peakIndex])) continue;
     const candidate = samples[i];
-    if (Math.abs(supportLevel - direction * candidate[side].y) > FRONTAL_SUPPORT_MARGIN * candidate.torsoSize) continue;
     let beforeIndex = i - 2;
     while (beforeIndex >= 0 && candidate.time - samples[beforeIndex].time < FRONTAL_MOTION_WINDOW_MS) {
       beforeIndex--;
@@ -358,6 +375,16 @@ function plantedFootIndex(samples, signal, start, peakIndex, end, direction, sid
     const preceding = projectedFootVelocity(before, candidate, side, aspect, candidate.torsoSize);
     const approachRate = direction * preceding.y;
     if (approachRate < FRONTAL_MIN_DECELERATION) continue;
+    const agreesAtPeak = i <= peakIndex &&
+      Math.abs(candidate[side].y - referenceAtPeak) <= FRONTAL_SUPPORT_MARGIN * candidate.torsoSize &&
+      direction * (samples[peakIndex][side].y - samples[start][side].y) >= 0.025 * candidate.torsoSize;
+    const firstFollowing = projectedFootVelocity(candidate, after, side, aspect, candidate.torsoSize);
+    if (initialContact === null && agreesAtPeak && slowsAtSupport(approachRate, Math.abs(firstFollowing.y))) {
+      if (!oppositeProjectionSpike(samples, i, direction, side)) return i;
+      initialContact = i;
+    }
+    if (Math.abs(supportLevel - direction * candidate[side].y) > FRONTAL_SUPPORT_MARGIN * candidate.torsoSize) continue;
+
     const beforeSpeed = Math.hypot(preceding.x, preceding.y);
     let afterSpeed = 0;
     let afterVerticalSpeed = 0;
@@ -366,17 +393,17 @@ function plantedFootIndex(samples, signal, start, peakIndex, end, direction, sid
       afterSpeed = Math.max(afterSpeed, Math.hypot(following.x, following.y));
       afterVerticalSpeed = Math.max(afterVerticalSpeed, Math.abs(following.y));
     }
-    if (slowsAtSupport(beforeSpeed, afterSpeed)) firstPlanted ??= i;
-
-    // Prefer agreement between sustained vertical slowing and the separation
-    // crest. If an earlier swing is part of the same phase, a local stop in
-    // both image axes can still corroborate the contact on its own.
-    const agreesAtPeak = i <= peakIndex &&
-      Math.abs(candidate[side].y - referenceAtPeak) <= FRONTAL_SUPPORT_MARGIN * candidate.torsoSize &&
-      direction * (samples[peakIndex][side].y - samples[start][side].y) >= 0.025 * candidate.torsoSize;
-    if (agreesAtPeak && slowsAtSupport(approachRate, afterVerticalSpeed)) return i;
+    if (slowsAtSupport(beforeSpeed, afterSpeed)) localFootContact ??= i;
+    if (agreesAtPeak && slowsAtSupport(approachRate, afterVerticalSpeed)) sustainedCrestContact ??= i;
   }
-  return firstPlanted;
+  // With no conventional crest cue, sustained local settling can still
+  // support a contact. Move an earlier estimate only to independent support
+  // after an unstable opposite-foot projection.
+  const sustainedContact = sustainedCrestContact ?? localFootContact;
+  if (initialContact === null) return sustainedContact;
+  if (sustainedContact !== null && sustainedContact > initialContact &&
+      !oppositeProjectionSpike(samples, sustainedContact, direction, side)) return sustainedContact;
+  return initialContact;
 }
 
 function supportCandidate(samples, signal, start, end, direction, side, aspect) {
