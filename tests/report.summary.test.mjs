@@ -33,7 +33,7 @@ test('report keeps session identity, frame coverage, and both gait-event counts'
   assert.equal(summary.avgCadence, 117);
   assert.equal(summary.avgSymmetry, 95);
   assert.equal(summary.stepCount, 2);
-  assert.equal(summary.measurementSchemaVersion, 2);
+  assert.equal(summary.measurementSchemaVersion, 3);
   assert.deepEqual(summary.speedCalibration, { distanceMeters: 1.8, startSec: 2, endSec: 4 });
   assert.equal(summary.coverage.longestUncoveredMs, 500);
   assert.equal(summary.avgTrunk, 2.5);

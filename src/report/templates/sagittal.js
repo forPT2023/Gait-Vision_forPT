@@ -47,6 +47,6 @@ export function renderSagittalPrimaryMetrics(summary) {
       ${card('歩行速度（距離・時間）', summary.avgSpeed, 2, ' m/s', summary.metricAvailability.speed)}
       ${card('ケイデンス（推定）', summary.avgCadence, 0, ' 歩/分', summary.metricAvailability.cadence)}
     </div>
-    <p>骨盤前後傾はこの撮影方法では算出しません。股関節・足首の角度は映像から推定した参考角度です。</p>
+    <p>骨盤前後傾はこの撮影方法では算出しません。</p>
   `;
 }

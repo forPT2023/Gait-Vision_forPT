@@ -21,10 +21,11 @@ test('missing frontal metrics are unmeasured and calibrated speed carries units'
 test('sagittal report displays zero flexion without an alert or same-frame difference', () => {
   const summary = createReportSummary({ analysisPlane: 'sagittal', analysisData: [{ leftKnee: 0 }] });
   const html = buildReportHtml(summary);
-  assert.match(html, /膝は伸展を 0° とした屈曲角/);
-  assert.match(html, /膝関節<\/td>\s+<td>0\.0<\/td>\s+<td>未計測/);
+  assert.match(html, /膝屈曲角は伸展を 0°/);
+  assert.match(html, /膝屈曲角<\/td>\s+<td>0\.0<\/td>\s+<td>未計測/);
   assert.doesNotMatch(html, /<th>左右差<\/th>|同じフレームで計測/);
   assert.match(html, /骨盤前後傾はこの撮影方法では算出しません/);
+  assert.match(html, /体幹–大腿角は肩・股関節・膝の3点、下腿–足部角は膝・足首・足先の3点/);
   assert.doesNotMatch(html, /要注意|立脚終期|遊脚期/);
 });
 
@@ -55,4 +56,18 @@ test('the chosen near side comes first, and cycle ROM is separate from phase-mat
   assert.match(html, /屈曲の振れ幅（右・手前）[\s\S]+55\.0°/);
   assert.match(html, /同じ歩行周期位相で比較、参考値）: 9\.3°（2 組）/);
   assert.match(html, /各周期を0〜100%にそろえて/);
+});
+
+test('frontal report distinguishes the available directional means from a withheld symmetry estimate', () => {
+  const summary = createReportSummary({
+    analysisData: [],
+    temporal: {
+      cadenceSpm: 120, acceptedIntervals: 4, symmetryPct: null, symmetryReason: 'insufficient-continuous-directions',
+      leftToRight: { count: 2, meanMs: 490 }, rightToLeft: { count: 2, meanMs: 510 }
+    }
+  });
+  const html = buildReportHtml(summary);
+  assert.match(html, /0\.490 秒（2 区間）/);
+  assert.match(html, /対称性は未計測です。連続した歩行の中で、左→右・右→左の間隔が各2区間必要です。/);
+  assert.match(html, /カメラの傾きの影響/);
 });

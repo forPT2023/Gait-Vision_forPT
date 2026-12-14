@@ -1,12 +1,13 @@
 import { assessSessionComparison, readCalibration, readVideoRange, sessionMetricRows } from '../app/workflow.js';
+import { MEASUREMENT_SCHEMA_VERSION } from '../report/summary.js';
 import { buildAnalysisCsv, buildCsvExportFilename, shareOrDownloadBlob } from '../storage/export.js';
 import { findClosestAnalysisPoint, findInterpolatedAnalysisPoint } from '../video/runtime.js';
-import { cameraSideLabel, formatCalibration, formatCoverage, formatStepDirection, temporalUnavailableText } from '../report/quality.js';
+import { cameraSideLabel, formatCalibration, formatCoverage, formatStepDirection, formatSymmetryBasis, temporalUnavailableText } from '../report/quality.js';
 
 const QUALITY_LABELS = {
   cadence: 'ケイデンス', symmetry: 'ステップ時間の左右対称性', trunk: '体幹側方傾斜',
-  leftKnee: '左膝の屈曲', rightKnee: '右膝の屈曲', leftHip: '左の体幹と大腿の角度',
-  rightHip: '右の体幹と大腿の角度', leftAnkle: '左足関節', rightAnkle: '右足関節'
+  pelvis: '骨盤側方傾斜（CSVに出力）', leftKnee: '左膝の屈曲', rightKnee: '右膝の屈曲',
+  leftHip: '左 体幹–大腿角', rightHip: '右 体幹–大腿角', leftAnkle: '左 下腿–足部角', rightAnkle: '右 下腿–足部角'
 };
 
 const textTime = (sec) => Number.isFinite(sec) ? sec.toFixed(2) + ' 秒' : '—';
@@ -115,12 +116,13 @@ function resultQuality(summary, body, overview, document) {
     add('右接地 → 左接地（推定）', formatStepDirection(temporal.rightToLeft));
   }
   if (reportPlane === 'frontal') {
+    const symmetryBasis = formatSymmetryBasis(temporal);
     add('ステップ時間の対称性（推定）', Number.isFinite(summary.avgSymmetry)
-      ? summary.avgSymmetry.toFixed(1) + ' %'
+      ? summary.avgSymmetry.toFixed(1) + ' %' + (symmetryBasis ? '。' + symmetryBasis : '')
       : '未計測。' + temporalUnavailableText(temporal?.symmetryReason ?? temporal?.reason ?? 'insufficient-directions'));
   }
   const keys = reportPlane === 'sagittal'
-    ? ['leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle'] : ['trunk'];
+    ? ['leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle'] : ['trunk', 'pelvis'];
   for (const key of keys) {
     const quality = qualityMetrics?.[key];
     const count = quality?.availableFrames ?? 0;
@@ -203,11 +205,9 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     }
     ctx.stroke();
     const usedContacts = new Set();
-    if (result.summary.metricAvailability.cadence) {
-      for (const interval of result.measurement?.intervals ?? []) {
-        usedContacts.add(`${interval.fromSide}:${interval.fromMs}`);
-        usedContacts.add(`${interval.toSide}:${interval.toMs}`);
-      }
+    for (const interval of result.measurement?.intervals ?? []) {
+      usedContacts.add(`${interval.fromSide}:${interval.fromMs}`);
+      usedContacts.add(`${interval.toSide}:${interval.toMs}`);
     }
     for (const event of result.events) {
       const x = plotX(event.timestamp - result.mpStart);
@@ -365,7 +365,7 @@ const COMPARISON_REASON_TEXT = {
   'different-patient': '対象者が一致しません。',
   'different-plane': '解析面が一致しません。',
   'unavailable-summary': '旧版の結果には、現在の定義で比較できる集計値がありません。',
-  'different-version': '解析バージョンが異なります。',
+  'different-version': 'アプリまたは指標の算出方法の版が異なります。',
   'different-conditions': '撮影条件が異なります。',
   'unknown-conditions': '履物・補助具・カメラ位置に未記録の項目があります。',
   'no-common-metrics': '両方の記録で計測できた共通の指標がありません。'
@@ -415,17 +415,18 @@ export function createHistoryPanel({ document, storage, getPatientId, getCurrent
       return details;
     }
 
-    if (!item.summary.measurementSchemaVersion) {
+    if (item.summary.measurementSchemaVersion !== MEASUREMENT_SCHEMA_VERSION) {
       const notice = document.createElement('p');
       notice.textContent = '旧版の計測結果です。値の算出方法は保存時のアプリに従います。';
       details.append(notice);
     }
     const metrics = document.createElement('dl');
-    for (const { label, unit, digits, value } of sessionMetricRows(item)) {
+    for (const { label, unit, digits, value, sampleCount } of sessionMetricRows(item)) {
       const name = document.createElement('dt');
       const result = document.createElement('dd');
       name.textContent = label;
-      result.textContent = value === null ? '未計測' : value.toFixed(digits) + ' ' + unit;
+      result.textContent = (value === null ? '未計測' : value.toFixed(digits) + ' ' + unit) +
+        (Number.isInteger(sampleCount) ? '（採用 ' + sampleCount + ' 区間）' : '');
       metrics.append(name, result);
     }
     const quality = document.createElement('p');

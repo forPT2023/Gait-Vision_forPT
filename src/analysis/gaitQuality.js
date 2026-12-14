@@ -3,6 +3,7 @@ export const MAX_OBSERVATION_GAP_MS = 250;
 const MIN_STEP_INTERVAL_MS = 300;
 const MIN_COVERAGE_RATIO = 0.5;
 const MIN_CADENCE_INTERVALS = 2;
+const MIN_SYMMETRY_INTERVALS_PER_DIRECTION = 2;
 const MIN_CONTACT_AGREEMENT = 0.5;
 const INTERRUPTION_RATIO = 3;
 
@@ -188,19 +189,34 @@ function candidateRuns(events, segments) {
   return { runs, candidateEdges };
 }
 
-function summarizeIntervals(intervals, coverage, candidateEdges) {
+function areConsecutiveSteps(previous, next) {
+  return previous?.segmentId === next.segmentId &&
+    previous.toMs === next.fromMs && previous.toSide === next.fromSide;
+}
+
+function getSymmetryIntervals(intervals) {
+  const balancedIntervals = [];
+  for (let start = 0, end = 1; end <= intervals.length; end++) {
+    if (end < intervals.length && areConsecutiveSteps(intervals[end - 1], intervals[end])) continue;
+    const countPerDirection = Math.floor((end - start) / 2);
+    if (countPerDirection >= MIN_SYMMETRY_INTERVALS_PER_DIRECTION) {
+      // Every admitted bout contributes the same number of intervals in
+      // each direction. An unmatched trailing interval still informs cadence.
+      for (let index = start; index < start + 2 * countPerDirection; index++) {
+        balancedIntervals.push(intervals[index]);
+      }
+    }
+    start = end;
+  }
+  return balancedIntervals;
+}
+
+function describeDirections(intervals) {
   const leftToRight = { count: 0, meanMs: null };
   const rightToLeft = { count: 0, meanMs: null };
   let leftToRightMs = 0;
   let rightToLeftMs = 0;
-  let hasContinuousPair = false;
-  let previous = null;
   for (const interval of intervals) {
-    if (previous?.segmentId === interval.segmentId &&
-        previous.toMs === interval.fromMs && previous.fromSide !== interval.fromSide) {
-      hasContinuousPair = true;
-    }
-    previous = interval;
     if (interval.fromSide === 'left') {
       leftToRight.count++;
       leftToRightMs += interval.durationMs;
@@ -209,21 +225,39 @@ function summarizeIntervals(intervals, coverage, candidateEdges) {
       rightToLeftMs += interval.durationMs;
     }
   }
+  if (leftToRight.count) leftToRight.meanMs = leftToRightMs / leftToRight.count;
+  if (rightToLeft.count) rightToLeft.meanMs = rightToLeftMs / rightToLeft.count;
+  return { leftToRight, rightToLeft, totalMs: leftToRightMs + rightToLeftMs };
+}
+
+function summarizeIntervals(intervals, symmetryIntervals, coverage, candidateEdges) {
+  const { leftToRight, rightToLeft, totalMs } = describeDirections(intervals);
+  const symmetryDirections = describeDirections(symmetryIntervals);
 
   // A few plausible intervals can survive inside a burst of contradictory contact candidates.
   // Suppress the estimate when most observable candidate transitions were rejected.
   const cadenceReason = coverage.reason ||
     (candidateEdges >= 4 && intervals.length < candidateEdges * MIN_CONTACT_AGREEMENT ? 'inconsistent-contacts' : null) ||
     (intervals.length < MIN_CADENCE_INTERVALS ? 'insufficient-intervals' : null);
-  if (!cadenceReason && leftToRight.count) leftToRight.meanMs = leftToRightMs / leftToRight.count;
-  if (!cadenceReason && rightToLeft.count) rightToLeft.meanMs = rightToLeftMs / rightToLeft.count;
-  const symmetryReason = cadenceReason ||
-    (!hasContinuousPair ? 'insufficient-directions' : null);
-  const cadenceSpm = cadenceReason ? null : 60000 * intervals.length / (leftToRightMs + rightToLeftMs);
+  let symmetryReason = cadenceReason;
+  if (!symmetryReason) {
+    if (Math.min(leftToRight.count, rightToLeft.count) < MIN_SYMMETRY_INTERVALS_PER_DIRECTION) {
+      symmetryReason = 'insufficient-directions';
+    } else if (!symmetryIntervals.length) {
+      symmetryReason = 'insufficient-continuous-directions';
+    }
+  }
+  const cadenceSpm = cadenceReason ? null : 60000 * intervals.length / totalMs;
   const symmetryPct = symmetryReason ? null
-    : 100 * Math.min(leftToRight.meanMs, rightToLeft.meanMs) / Math.max(leftToRight.meanMs, rightToLeft.meanMs);
-  return { cadenceSpm, symmetryPct, leftToRight, rightToLeft,
-    acceptedIntervals: intervals.length, candidateEdges, reason: cadenceReason || symmetryReason, cadenceReason, symmetryReason };
+    : 100 * Math.min(symmetryDirections.leftToRight.meanMs, symmetryDirections.rightToLeft.meanMs) /
+      Math.max(symmetryDirections.leftToRight.meanMs, symmetryDirections.rightToLeft.meanMs);
+  return {
+    cadenceSpm, symmetryPct, leftToRight, rightToLeft,
+    symmetryLeftToRight: symmetryDirections.leftToRight,
+    symmetryRightToLeft: symmetryDirections.rightToLeft,
+    acceptedIntervals: intervals.length, candidateEdges,
+    reason: cadenceReason || symmetryReason, cadenceReason, symmetryReason
+  };
 }
 
 /**
@@ -239,16 +273,19 @@ export function deriveGaitQuality({ samples = [], events = [], startMs, endMs, n
   const coverage = measureCoverage(aligned, observationSegments, startMs, endMs, nominalFps);
   const { runs, candidateEdges } = candidateRuns(events, segments);
   const intervals = runs.flatMap(removeLikelyInterruptions);
-  return { coverage, segments, intervals, temporal: summarizeIntervals(intervals, coverage, candidateEdges) };
+  const symmetryIntervals = getSymmetryIntervals(intervals);
+  const temporal = summarizeIntervals(intervals, symmetryIntervals, coverage, candidateEdges);
+  return { coverage, segments, intervals, symmetryIntervals, temporal };
 }
 
 /**
  * Frame outputs are limited to actual accepted intervals. The report uses
  * aggregate interval duration, not an average of these per-step plot values.
- * Consecutive opposite-direction pairs provide local frontal symmetry.
+ * Local frontal symmetry is limited to adjacent steps in qualifying bouts.
  */
 export function applyTemporalMetrics(frames, quality, { plane = 'frontal' } = {}) {
-  const { temporal, intervals } = quality;
+  const { temporal, intervals, symmetryIntervals } = quality;
+  const admittedForSymmetry = new Set(plane === 'frontal' && temporal.symmetryPct !== null ? symmetryIntervals : []);
   let index = 0;
   return frames.map(frame => {
     const time = frame.mpTimestamp;
@@ -262,8 +299,8 @@ export function applyTemporalMetrics(frames, quality, { plane = 'frontal' } = {}
     if (inside && temporal.cadenceSpm !== null) {
       cadence = 60000 / interval.durationMs;
       const neighbor = intervals[selectedIndex - 1];
-      if (plane === 'frontal' && temporal.symmetryPct !== null &&
-          neighbor?.segmentId === interval.segmentId && neighbor.toMs === interval.fromMs) {
+      if (admittedForSymmetry.has(interval) && admittedForSymmetry.has(neighbor) &&
+          areConsecutiveSteps(neighbor, interval)) {
         symmetry = 100 * Math.min(neighbor.durationMs, interval.durationMs) /
           Math.max(neighbor.durationMs, interval.durationMs);
       }

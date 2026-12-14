@@ -562,3 +562,51 @@ test('CSV generated from a historical summary retains its original column format
     buildAnalysisCsv(points, context)
   );
 });
+
+test('v3 CSV adds raw and smoothed angles and timing provenance after the legacy v2 data', () => {
+  const points = [{ elapsedMs: 200, rawTrunk: 3, trunk: 2, rawPelvis: 0, pelvis: 1 }];
+  const summary = {
+    measurementSchemaVersion: 3, reportPlane: 'frontal', avgCadence: 120, avgSymmetry: 90,
+    temporal: {
+      symmetryLeftToRight: { count: 2, meanMs: 450 }, symmetryRightToLeft: { count: 2, meanMs: 500 }
+    }
+  };
+  const [header, row] = buildAnalysisCsv(points, { bom: '', summary }).trimEnd().split('\n');
+  const previousHeader = buildAnalysisCsv(points, {
+    bom: '', summary: { ...summary, measurementSchemaVersion: 2 }
+  }).split('\n')[0];
+  assert.ok(header.startsWith(previousHeader + ','));
+  const columns = header.split(',');
+  const values = row.split(',');
+  assert.equal(columns.length, values.length);
+  const record = Object.fromEntries(columns.map((column, index) => [column, values[index]]));
+  assert.equal(record.trunk_deg, '2.00');
+  assert.equal(record.angle_coordinate_space, 'image-pixels-2d');
+  assert.equal(record.raw_trunk_side_lean_deg, '3.00');
+  assert.equal(record.smoothed_trunk_side_lean_deg, '2.00');
+  assert.equal(record.raw_pelvic_obliquity_deg, '0.00');
+  assert.equal(record.smoothed_pelvic_obliquity_deg, '1.00');
+  assert.equal(record.raw_left_trunk_thigh_deg, '');
+  assert.equal(record.symmetry_left_to_right_step_count, '2');
+  assert.equal(record.symmetry_right_to_left_mean_ms, '500.0');
+});
+
+test('v3 sagittal CSV keeps legacy reference-angle columns and records the original model-angle estimates separately', () => {
+  const points = [{ elapsedMs: 100, angles: { leftHip: 0, rightAnkle: 85 }, leftHip: 10, rightAnkle: 88 }];
+  const summary = {
+    measurementSchemaVersion: 3, reportPlane: 'sagittal',
+    temporal: { cadenceReason: 'insufficient-coverage', symmetryReason: 'insufficient-coverage' }
+  };
+  const [header, row] = buildAnalysisCsv(points, { bom: '', summary }).trimEnd().split('\n');
+  const values = row.split(',');
+  const record = Object.fromEntries(header.split(',').map((column, index) => [column, values[index]]));
+  assert.equal(record.raw_left_trunk_thigh_deg, '0.00');
+  assert.equal(record.smoothed_left_trunk_thigh_deg, '10.00');
+  assert.equal(record.left_hip_deg, '10.00');
+  assert.equal(record.raw_right_shank_foot_deg, '85.00');
+  assert.equal(record.smoothed_right_shank_foot_deg, '88.00');
+  assert.equal(record.right_ankle_deg, '88.00');
+  assert.equal(record.cadence_unavailable_reason, 'insufficient-coverage');
+  assert.equal(record.step_time_symmetry_unavailable_reason, '');
+  assert.equal(record.symmetry_left_to_right_step_count, '');
+});

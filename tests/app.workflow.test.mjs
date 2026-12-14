@@ -130,3 +130,19 @@ test('history compares only common measurements from matching capture conditions
   assert.equal(assessSessionComparison(current, exampleRecord({ captureMode: 'camera' })).reason, 'different-conditions');
   assert.equal(assessSessionComparison(current, exampleRecord({ summary: { avgCadence: null } })).reason, 'no-common-metrics');
 });
+
+test('history reads v2 and v3 measurements but refuses comparison across schemas', () => {
+  const summary = {
+    measurementSchemaVersion: 2, avgCadence: 100,
+    temporal: { leftToRight: { count: 3, meanMs: 630 }, rightToLeft: { count: 2, meanMs: 570 } }
+  };
+  const earlier = exampleRecord({ summary });
+  const current = exampleRecord({ summary: { ...summary, measurementSchemaVersion: 3 } });
+  for (const record of [earlier, current]) {
+    const left = sessionMetricRows(record).find(row => row.key === 'leftToRight');
+    assert.equal(left.value, .63);
+    assert.equal(left.sampleCount, 3);
+  }
+  assert.equal(assessSessionComparison(current, earlier).reason, 'different-version');
+  assert.equal(assessSessionComparison(current, current).reason, null);
+});

@@ -1,6 +1,8 @@
 import { APP_VERSION_LABEL, buildSessionId } from '../config/app.js';
 import { temporalUnavailableText } from './quality.js';
 
+export const MEASUREMENT_SCHEMA_VERSION = 3;
+
 const METRICS = [
   'speed', 'cadence', 'symmetry', 'trunk', 'pelvis',
   'leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle'
@@ -96,7 +98,7 @@ export function createReportSummary({
   return {
     patientId, sessionId: sessionId || buildSessionId({ patientId, sessionTimestamp: sessionDate }),
     appVersion, reportPlane, captureMode, gaitCounts, sessionTimestamp: sessionDate,
-    measurementSchemaVersion: 2,
+    measurementSchemaVersion: MEASUREMENT_SCHEMA_VERSION,
     stepCount: avgCadence !== null && Number.isInteger(temporal?.acceptedIntervals) ? temporal.acceptedIntervals : null,
     coverage, temporal, speedCalibration: avgSpeed === null ? null : calibration,
     sessionDateLabel: sessionDate.toLocaleDateString('ja-JP'), durationMs, dataPoints: analysisData.length,

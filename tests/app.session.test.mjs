@@ -31,16 +31,22 @@ test('buildSessionRecord includes capture and quality metadata for persistence',
 test('session snapshots retain comparable measurements and do not retain pose coordinates', () => {
   const conditions = { footwear: '靴' };
   const summary = { avgCadence: 115, metricAvailability: { cadence: true } };
-  const data = [{ elapsedMs: 40, cadence: 115, landmarks: [{}], worldLandmarks: [{}] }];
+  const data = [{
+    elapsedMs: 40, cadence: 115, rawTrunk: 4, rawPelvis: 0, angles: { leftKnee: 5 }, landmarks: [{}], worldLandmarks: [{}]
+  }];
   const record = buildSessionRecord({
     patientId: 'TEST', sessionId: 'session-TEST', analysisPlane: 'frontal',
     analysisData: data, gaitEvents: [], conditions, summary, completion: 'partial'
   });
 
   data[0].cadence = 200;
+  data[0].rawTrunk = 10;
+  data[0].angles.leftKnee = 20;
   conditions.footwear = '裸足';
   summary.metricAvailability.cadence = false;
-  assert.deepEqual(record.data, [{ elapsedMs: 40, cadence: 115 }]);
+  assert.deepEqual(record.data, [{
+    elapsedMs: 40, cadence: 115, rawTrunk: 4, rawPelvis: 0, angles: { leftKnee: 5 }
+  }]);
   assert.deepEqual(record.conditions, { footwear: '靴' });
   assert.equal(record.summary.metricAvailability.cadence, true);
   assert.equal(record.completion, 'partial');

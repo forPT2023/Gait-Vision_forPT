@@ -1,4 +1,4 @@
-import { formatCalibration, formatCoverage, formatStepDirection, temporalUnavailableText } from './quality.js';
+import { formatCalibration, formatCoverage, formatStepDirection, formatSymmetryBasis, temporalUnavailableText } from './quality.js';
 import { renderFrontalPrimaryMetrics } from './templates/frontal.js';
 import { renderSagittalPrimaryMetrics } from './templates/sagittal.js';
 
@@ -21,17 +21,17 @@ function renderPrimaryMetrics(summary) {
 function renderDetailRows(summary) {
   return `
     <tr>
-      <td>膝関節</td>
+      <td>膝屈曲角</td>
       <td>${renderMetricValueCell(summary.avgLeftKnee, summary.metricAvailability.leftKnee)}</td>
       <td>${renderMetricValueCell(summary.avgRightKnee, summary.metricAvailability.rightKnee)}</td>
     </tr>
     <tr>
-      <td>体幹–大腿</td>
+      <td>体幹–大腿角</td>
       <td>${renderMetricValueCell(summary.avgLeftHip, summary.metricAvailability.leftHip)}</td>
       <td>${renderMetricValueCell(summary.avgRightHip, summary.metricAvailability.rightHip)}</td>
     </tr>
     <tr>
-      <td>足首</td>
+      <td>下腿–足部角</td>
       <td>${renderMetricValueCell(summary.avgLeftAnkle, summary.metricAvailability.leftAnkle)}</td>
       <td>${renderMetricValueCell(summary.avgRightAnkle, summary.metricAvailability.rightAnkle)}</td>
     </tr>
@@ -119,18 +119,20 @@ function renderTemporal(summary) {
   if (!temporal) return '';
   const cadenceReason = temporal.cadenceReason ?? temporal.reason;
   const symmetryReason = temporal.symmetryReason ?? temporal.reason ?? 'insufficient-directions';
+  const symmetryDetail = !summary.metricAvailability.symmetry
+    ? '対称性は未計測です。' + temporalUnavailableText(symmetryReason)
+    : formatSymmetryBasis(temporal);
   return `
     <h2>接地間隔の集計（推定）</h2>
-    <p>採用した交互のステップ間隔: ${Number.isInteger(temporal.acceptedIntervals) ? temporal.acceptedIntervals : 0} 区間${summary.metricAvailability.cadence ? '' : '。ケイデンス未計測。' + temporalUnavailableText(cadenceReason)}</p>
+    <p>採用した交互のステップ間隔は ${Number.isInteger(temporal.acceptedIntervals) ? temporal.acceptedIntervals : 0} 区間${summary.metricAvailability.cadence ? '' : '。ケイデンス未計測。' + temporalUnavailableText(cadenceReason)}</p>
     <table class="report-table">
-      <thead><tr><th scope="col">接地の順序</th><th scope="col">平均時間と採用数</th></tr></thead>
+      <thead><tr><th scope="col">接地の順序</th><th scope="col">平均時間と採用数（全区間）</th></tr></thead>
       <tbody>
         <tr><th scope="row">左接地 → 右接地</th><td>${formatStepDirection(temporal.leftToRight)}</td></tr>
         <tr><th scope="row">右接地 → 左接地</th><td>${formatStepDirection(temporal.rightToLeft)}</td></tr>
       </tbody>
     </table>
-    ${summary.reportPlane === 'frontal' && !summary.metricAvailability.symmetry && symmetryReason !== cadenceReason
-      ? '<p>対称性は未計測です。' + temporalUnavailableText(symmetryReason) + '</p>' : ''}
+    ${summary.reportPlane === 'frontal' && symmetryDetail ? '<p>' + symmetryDetail + '</p>' : ''}
   `;
 }
 
@@ -177,7 +179,7 @@ export function buildReportHtml(summary) {
       ${renderTemporal(summary)}
 
       ${summary.reportPlane === 'sagittal' ? `
-      <h2>📊 関節角度グラフ</h2>
+      <h2>📊 角度グラフ</h2>
       <div class="report-charts-row">
         <div class="report-chart-box">
           <canvas id="report-knee-chart" class="report-chart-mini"></canvas>
@@ -194,14 +196,14 @@ export function buildReportHtml(summary) {
       </div>
 
       ${summary.reportPlane === 'sagittal' ? `
-      <h2>🦺 関節角度詳細（取得できたフレームの平均・参考）</h2>
+      <h2>🦺 角度の詳細（取得フレームの平均・参考）</h2>
       <p style="font-size:0.72rem;color:#64748b;margin:0 0 0.5rem 0;">
-        膝は伸展を 0° とした屈曲角です。左右の値はそれぞれの取得フレームの平均です。「体幹–大腿」は肩・股関節・膝の位置から求めた参考角度です。
+        映像上の姿勢点から推定した参考角度です。膝屈曲角は伸展を 0° とします。体幹–大腿角は肩・股関節・膝の3点、下腿–足部角は膝・足首・足先の3点から求めます。
       </p>
       <table class="report-table">
         <thead>
           <tr>
-            <th>関節</th>
+            <th>角度</th>
             <th>左 (°)</th>
             <th>右 (°)</th>
           </tr>

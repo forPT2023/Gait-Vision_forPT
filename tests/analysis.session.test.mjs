@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildAnalysisDataPoint, buildFrameMetrics, calculateCadenceFromEvents,
-  calculateCalibratedSpeed, recomputeGaitMetrics
+  calculateCalibratedSpeed, recomputeGaitMetrics, smoothVideoAngles
 } from '../src/analysis/session.js';
-import { createInitialEmaValues } from '../src/analysis/constants.js';
+import { createInitialEmaValues, LM } from '../src/analysis/constants.js';
 
 const contact = (side, timestamp) => ({ type: side + '_heel_strike', timestamp });
 const left = t => contact('left', t);
@@ -69,6 +69,32 @@ test('data points preserve true zeros and represent unsupported data as null', (
   assert.equal(dataPoint.leftAnkle, null);
   assert.equal(dataPoint.rightHip, null);
   assert.equal(dataPoint.symmetry, null);
+});
+
+test('projected angles respect the pixel aspect ratio and leave unreliable limbs unmeasured', () => {
+  const points = [];
+  points[LM.LEFT_SHOULDER] = { x: .4, y: .2, z: 0 };
+  points[LM.RIGHT_SHOULDER] = { x: .6, y: .2, z: 0 };
+  points[LM.LEFT_HIP] = { x: .3, y: .4, z: 0 };
+  points[LM.RIGHT_HIP] = { x: .5, y: .4, z: 0 };
+  points[LM.LEFT_KNEE] = { x: .3, y: .6, z: 0 };
+  points[LM.LEFT_ANKLE] = { x: .4, y: .8, z: 0 };
+  const imageSize = { width: 200, height: 100 };
+  const frontal = buildFrameMetrics({ plane: 'frontal', landmarks: points, imageSize });
+  const sagittal = buildFrameMetrics({ plane: 'sagittal', landmarks: points, imageSize });
+  assert.equal(frontal.rawTrunk, 45);
+  assert.equal(frontal.rawPelvis, 0);
+  assert.ok(Math.abs(sagittal.angles.leftKnee - 45) < 1e-9);
+  assert.equal(buildFrameMetrics({ plane: 'sagittal', landmarks: points, imageSize,
+    reliability: { left: false } }).angles.leftKnee, null);
+});
+
+test('video display smoothing is centered, preserving raw angles and gaps', () => {
+  const timings = [[0, 10], [33, 50], [66, 10], [99, null], [132, 40], [233, 20]];
+  const data = timings.map(([mpTimestamp, leftKnee]) => ({ mpTimestamp, angles: { leftKnee } }));
+  const smoothed = smoothVideoAngles(data);
+  assert.deepEqual(smoothed.map(frame => frame.leftKnee), [10, 30, 10, null, 40, 20]);
+  assert.deepEqual(smoothed.map(frame => frame.angles.leftKnee), timings.map(([, raw]) => raw));
 });
 
 test('manual corrections are applied in chronological order without mutating frame geometry', () => {

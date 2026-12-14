@@ -39,7 +39,9 @@ export function getPhoneFlowState({
       //   直接 canvasElement のサイズを設定する。
       captureSurfaceVisible: false,
       stageLabel: '解析中',
-      metaLabel: `採用フレーム ${Math.max(0, analysisPoints)} ／ 接地候補 ${Math.max(0, stepCount)}`,
+      metaLabel: stepCount === null
+        ? `採用フレーム ${Math.max(0, analysisPoints)} ／ 接地は解析後に集計`
+        : `採用フレーム ${Math.max(0, analysisPoints)} ／ 接地候補 ${Math.max(0, stepCount)}`,
       showMeta: true,
       quickActionsVisible: false,
       chartsVisible: false,

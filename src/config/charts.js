@@ -36,8 +36,8 @@ export const CHART_DEFINITIONS = {
   ankle: {
     elementId: 'chart-ankle',
     datasets: [
-      { label: '左 足首角 (°)', borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.1)' },
-      { label: '右 足首角 (°)', borderColor: '#f97316', backgroundColor: 'rgba(249, 115, 22, 0.1)' }
+      { label: '左 下腿–足部角 (°)', borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.1)' },
+      { label: '右 下腿–足部角 (°)', borderColor: '#f97316', backgroundColor: 'rgba(249, 115, 22, 0.1)' }
     ],
     y: { min: 60, max: 140 }
   }
