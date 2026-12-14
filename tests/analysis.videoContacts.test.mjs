@@ -239,6 +239,32 @@ test('local foot settling detects a frontal contact when a prior swing shares th
     APPROACH_PLANTS.map(([time, side]) => [side, time]), 50);
 });
 
+test('retimes a supported frontal contact only when the opposite foot spikes and later support is stable', () => {
+  const leftHeelMotion = [[300, 0.620], [425, 0.650], [500, 0.660], [550, 0.660], [600, 0.671], [850, 0.671]];
+  const contacts = spikeTimes => detectVideoContacts(samples(time => {
+    const frame = frontalFrame(time);
+    if (time >= 300 && time < 850) {
+      const next = leftHeelMotion.findIndex(([at]) => at > time);
+      const [start, fromY] = leftHeelMotion[next - 1];
+      const [end, toY] = leftHeelMotion[next];
+      const y = fromY + (toY - fromY) * (time - start) / (end - start);
+      frame.landmarks[LM.LEFT_HEEL].y = y;
+      frame.landmarks[LM.LEFT_ANKLE].y = y - 0.026;
+    }
+    if (spikeTimes.includes(time)) {
+      for (const index of FOOT_INDICES[1]) frame.landmarks[index].y -= 0.04;
+    }
+    return frame;
+  }, { end: 3250 }), FRONTAL);
+  const ordinary = contacts([]);
+  const shifted = contacts([500]);
+  const bothUnstable = contacts([500, 600]);
+  assert.deepEqual(ordinary[0], { type: 'left_heel_strike', timestamp: 500 });
+  assert.deepEqual(shifted[0], { type: 'left_heel_strike', timestamp: 600 });
+  assert.deepEqual(shifted.slice(1), ordinary.slice(1));
+  assert.deepEqual(bothUnstable, ordinary);
+});
+
 test('a visible but vertically inverted torso is not a frontal walking observation', () => {
   const frames = samples(time => {
     const frame = frontalFrame(time);
