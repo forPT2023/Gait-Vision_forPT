@@ -758,7 +758,7 @@
     import { buildExportFrames, createSourceFrameRateSampler, drawVideoInRealTime, normalizeVideoRange, seekDecodedVideoFrame, withVideoDeadline } from './src/video/export.js';
 
     // ── VERSION TAG (for cache-busting verification) ──────────────────────────────
-    console.log('[Gait-Vision] v3.10.78 loaded — gait timing and sagittal measurement');
+    console.log('[Gait-Vision] v3.10.79 loaded — sagittal contacts and foot tracking');
 
     // ── DEBUG LOG PANEL (スマホ Safari 診断用) ────────────────────────────────────
     // sessionStorage にログを永続化することで、画面がリセットされた後でも読み出せる。
@@ -2542,7 +2542,7 @@
             });
             const quality = calcLandmarkQuality(landmarks, analysisPlane);
             // Read the shoe texture from the source image before drawing skeleton markers.
-            const ankleOverrides = footAngleRefiner?.update({ timestamp, context: canvasCtx, landmarks, reliability });
+            const footTracking = footAngleRefiner?.update({ timestamp, context: canvasCtx, landmarks, reliability });
             // Landmarks are normalized to the full canvas, including any letterbox.
             drawEnhancedLandmarks(landmarks, worldLandmarks, false, canvasCtx, analysisCanvasW, analysisCanvasH, 0, 0);
             if (analysisFrameCount <= warmupFrames) return;
@@ -2562,13 +2562,14 @@
 
             const metrics = buildFrameMetrics({
               plane: analysisPlane, landmarks, worldLandmarks, reliability, temporal: null,
-              imageSize: ankleOverrides ? { ...imageSize, ankleOverrides } : imageSize,
+              imageSize: footTracking ? { ...imageSize, ...footTracking } : imageSize,
               previous: deltaT > MAX_OBSERVATION_GAP_MS ? null : emaValues, alpha
             });
             emaValues = metrics.emaValues;
             const dataPoint = buildAnalysisDataPoint({
               elapsedMs, analysisStartEpochMs, mpTimestamp: timestamp, landmarks, worldLandmarks, emaValues,
-              angles: metrics.angles, rawTrunk: metrics.rawTrunk, rawPelvis: metrics.rawPelvis
+              angles: metrics.angles, rawTrunk: metrics.rawTrunk, rawPelvis: metrics.rawPelvis,
+              ankleAngleUnavailable: footTracking?.ankleAngleUnavailable
             });
             if (observation.usable) analysisData.push(dataPoint);
             if (!sampler || timestamp - scheduledChartAt >= 100) {

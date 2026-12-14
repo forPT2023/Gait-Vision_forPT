@@ -1,6 +1,6 @@
 {
   "name": "gait-vision-forpt",
-  "version": "3.10.78",
+  "version": "3.10.79",
   "description": "歩行分析PWAアプリケーション - MediaPipe Pose Landmarkerを使用したリアルタイム歩行分析",
   "type": "module",
   "scripts": {

@@ -115,6 +115,36 @@ test('ground tracks use original observations to survive a prolonged ankle relab
   assert.deepEqual(detectVideoContacts(frames, { ...SAGITTAL, cameraNearSide: 'right' }), []);
 });
 
+test('overlapping projected footprints do not vote against otherwise supported sagittal ground lanes', () => {
+  const frames = samples(time => {
+    const frame = sagittalFrame(time);
+    const overlap = time >= 125 && time < 375;
+    const rightClearlyTracked = (time >= 2075 && time <= 2200) || (time >= 3100 && time <= 3175);
+    const relabeled = time >= 3450 && time <= 3825;
+    for (const [left, right] of [[LM.LEFT_HEEL, LM.RIGHT_HEEL], [LM.LEFT_ANKLE, LM.RIGHT_ANKLE]]) {
+      if (overlap) {
+        const foot = frame.landmarks[right];
+        frame.landmarks[right] = { ...foot, y: foot.y + 0.019 };
+      }
+      if (relabeled) {
+        [frame.landmarks[left], frame.landmarks[right]] = [frame.landmarks[right], frame.landmarks[left]];
+      }
+    }
+    return {
+      ...frame,
+      reliability: {
+        left: true, right: overlap || rightClearlyTracked || relabeled,
+        orientation: relabeled ? 'swapped' : 'original'
+      }
+    };
+  });
+  assertContacts(detectVideoContacts(frames, SAGITTAL), [
+    ['left', 500], ['right', 1000], ['left', 1500], ['right', 2000],
+    ['left', 2500], ['right', 3000], ['left', 3500]
+  ], 90);
+  assert.deepEqual(detectVideoContacts(frames, { ...SAGITTAL, cameraNearSide: 'right' }), []);
+});
+
 test('the continuous support footprint resolves a foot that first projects between the two ground tracks', () => {
   const frames = samples(time => {
     const frame = sagittalFrame(time);

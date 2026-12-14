@@ -10,6 +10,8 @@ const QUALITY_LABELS = {
   leftHip: '左 体幹–大腿角', rightHip: '右 体幹–大腿角', leftAnkle: '左 下腿–足部角', rightAnkle: '右 下腿–足部角'
 };
 
+const ANKLE_SIDES = { leftAnkle: 'left', rightAnkle: 'right' };
+
 const textTime = (sec) => Number.isFinite(sec) ? sec.toFixed(2) + ' 秒' : '—';
 const planeLabel = plane => plane === 'sagittal' ? '矢状面' : '前額面';
 
@@ -126,9 +128,14 @@ function resultQuality(summary, body, overview, document) {
   for (const key of keys) {
     const quality = qualityMetrics?.[key];
     const count = quality?.availableFrames ?? 0;
-    add(QUALITY_LABELS[key] + '（参考）', count
+    const trackingExcluded = quality?.trackingExcludedFrames ?? 0;
+    const availability = count
       ? count + ' / ' + (quality.totalFrames ?? totalProcessedFrames) + ' フレームで取得'
-      : '未計測。撮影方向や、対象関節が隠れていないか確認してください。');
+      : '未計測';
+    const detail = trackingExcluded
+      ? '。足首・足先の追跡が不確かな ' + trackingExcluded + ' フレームを除外。'
+      : count ? '' : '。撮影方向や、対象関節が隠れていないか確認してください。';
+    add(QUALITY_LABELS[key] + '（参考）', availability + detail);
   }
   if (reportPlane === 'sagittal') {
     const peaks = summary.kneePeaks;
@@ -249,8 +256,11 @@ export function createResultReview({ document, drawOverlay, onCorrect, notify })
     }
     slider.value = video.currentTime;
     const value = result.summary.metricAvailability?.[metric.value] === false ? null : point?.[metric.value];
-    el('review-position-status').textContent = textTime(video.currentTime) +
-      (sampleAvailable && Number.isFinite(value) ? ' ／ ' + value.toFixed(1) : ' ／ この時刻の指標は未計測');
+    const side = ANKLE_SIDES[metric.value];
+    const footTrackingUncertain = sampleAvailable && side && point.ankleAngleUnavailable?.[side];
+    const status = sampleAvailable && Number.isFinite(value) ? value.toFixed(1) : 'この時刻の指標は未計測';
+    el('review-position-status').textContent = textTime(video.currentTime) + ' ／ ' + status +
+      (footTrackingUncertain ? '（足首・足先の追跡が不確か）' : '');
     const plotCtx = plot.getContext('2d');
     plotCtx.clearRect(0, 0, plot.width, plot.height);
     if (waveform) plotCtx.drawImage(waveform, 0, 0);

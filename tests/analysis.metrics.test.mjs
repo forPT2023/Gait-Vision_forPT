@@ -55,6 +55,14 @@ test('sagittal optical refinement affects only the visible shank–foot angle', 
   assert.deepEqual(calcImagePlaneAngles(image, {
     ...options, ankleOverrides: { left: { x: 550, y: 780 } }
   }), normal);
+  const paired = { left: { x: 145, y: 780, toe: { x: 195, y: 805 } } };
+  const withPair = calcImagePlaneAngles(image, { ...options, ankleOverrides: paired });
+  assert.equal(withPair.angles.leftAnkle, calcAngle3D(point(150, 600), point(145, 780), point(195, 805)));
+  assert.deepEqual(withPair, { ...normal, angles: { ...normal.angles, leftAnkle: withPair.angles.leftAnkle } });
+  const unavailable = calcImagePlaneAngles(image, {
+    ...options, ankleAngleUnavailable: { left: 'foot-motion-conflict' },
+  });
+  assert.deepEqual(unavailable, { ...normal, angles: { ...normal.angles, leftAnkle: null } });
 
   image[LM.LEFT_ANKLE].visibility = 0.2;
   assert.equal(calcImagePlaneAngles(image, {

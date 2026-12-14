@@ -10,6 +10,7 @@ const TORSO_POINTS = [LM.LEFT_HIP, LM.RIGHT_HIP, LM.LEFT_SHOULDER, LM.RIGHT_SHOU
 const CONTACT_POINTS = [...TORSO_POINTS, ...SIDES.flatMap(side => Object.values(FOOT_POINTS[side]))];
 const SEARCH_MS = 260;
 const GROUND_SAMPLE_MS = 145;
+const GROUND_LANE_MARGIN = 0.30;
 const REPEATED_CONTACT_MS = 480;
 const AMBIGUOUS_CONTACT_MS = 200;
 const COINCIDENT_CONTACT_MS = 45;
@@ -160,11 +161,13 @@ function learnProjectedGround(samples, aspect, bodySize, nearSide) {
 
   // Calibrate the lane identities from unremapped limbs. Counting the same
   // assignments that the lanes are meant to check can hide a tracking swap.
-  // Both lanes need evidence from separate planting locations.
+  // Both lanes need evidence from separate planting locations. A footprint
+  // between the lanes cannot identify a side during calibration either.
   const matchesLane = (side, isLower) => {
-    const reliableFeet = stationary.filter(foot => foot.side === side && foot.original);
-    const agrees = reliableFeet.filter(foot => (residual(foot) >= cut) === isLower);
-    if (agrees.length < 4 || agrees.length / reliableFeet.length < 0.60) return false;
+    const clearFeet = stationary.filter(foot => foot.side === side && foot.original &&
+      Math.abs(residual(foot) - cut) >= GROUND_LANE_MARGIN * separation);
+    const agrees = clearFeet.filter(foot => (residual(foot) >= cut) === isLower);
+    if (agrees.length < 4 || agrees.length / clearFeet.length < 0.60) return false;
     return (agrees.at(-1).x - agrees[0].x) * aspect >= 0.30 * bodySize;
   };
   const farSide = nearSide === 'left' ? 'right' : 'left';
@@ -220,11 +223,11 @@ function supportSide(samples, i, aspect, bodySize, labeledSide, ground) {
   let lane = (level - ground.cut) / ground.separation;
   // A rolling shoe can briefly project between the two rails. Seek corroboration
   // from unremapped anatomy or the later, still-continuous support position.
-  if (Math.abs(lane) < 0.30) {
+  if (Math.abs(lane) < GROUND_LANE_MARGIN) {
     if (hasTrackedSide && originalObservations >= 2) return labeledSide;
     if (settled.length < 2) return null;
     lane = (median(settled) - ground.cut) / ground.separation;
-    if (Math.abs(lane) < 0.30) return null;
+    if (Math.abs(lane) < GROUND_LANE_MARGIN) return null;
   }
   if (lane >= 0) return ground.nearSide;
   return ground.nearSide === 'left' ? 'right' : 'left';

@@ -6,13 +6,13 @@ import { createFootAngleRefiner } from '../src/analysis/footAngleRefinement.js';
 const width = 260;
 const height = 180;
 
-function landmarks(shift, ankleError = 0, oppositeToeX = 190, verticalAnkleError = 0) {
+function landmarks(shift, { error = 0, oppositeToeX = 190, verticalError = 0, toeError = 0 } = {}) {
   const points = [];
   const point = (x, y) => ({ x: (x + shift) / width, y: y / height, z: 0, visibility: 1 });
   points[LM.LEFT_KNEE] = point(100, 52);
-  points[LM.LEFT_ANKLE] = point(101 + ankleError, 113 + verticalAnkleError);
+  points[LM.LEFT_ANKLE] = point(101 + error, 113 + verticalError);
   points[LM.LEFT_HEEL] = point(94, 126);
-  points[LM.LEFT_FOOT_INDEX] = point(122, 125);
+  points[LM.LEFT_FOOT_INDEX] = point(122 + toeError, 125);
   points[LM.RIGHT_FOOT_INDEX] = point(oppositeToeX, 125);
   return points;
 }
@@ -47,7 +47,7 @@ function update(refiner, frame, options = {}) {
   return refiner.update({
     timestamp: frame * 33,
     context: options.context ?? canvas(shift, options.flat),
-    landmarks: landmarks(shift, options.error, options.oppositeToeX, options.verticalError),
+    landmarks: landmarks(shift, options),
     reliability: { left: options.reliable ?? true, right: true }
   });
 }
@@ -57,11 +57,13 @@ test('tracks two earlier ankle observations when the independent toe agrees', ()
   assert.equal(update(refiner, 0), null);
   assert.equal(update(refiner, 1), null);
   assert.equal(update(refiner, 2), null);
-  const refined = update(refiner, 3, { error: 9 });
-  assert.ok(refined?.left);
-  assert.ok(Math.abs(refined.left.x - 113) < 1);
-  assert.ok(Math.abs(refined.left.y - 113) < 1);
-  assert.equal(refined.right, undefined);
+  const result = update(refiner, 3, { error: 9 });
+  const refined = result?.ankleOverrides.left;
+  assert.ok(refined);
+  assert.ok(Math.abs(refined.x - 113) < 1);
+  assert.ok(Math.abs(refined.y - 113) < 1);
+  assert.equal(refined.toe, undefined);
+  assert.deepEqual(result.ankleAngleUnavailable, {});
 });
 
 test('never uses a refinement for overlapping toes, low texture or uncertain laterality', () => {
@@ -85,11 +87,43 @@ test('does not re-use motion across timing gaps or unavailable pixels', () => {
 test('rejects a texture match too far across the projected shank axis', () => {
   const refiner = start();
   for (let f = 0; f < 3; f++) update(refiner, f);
-  assert.equal(update(refiner, 3, { error: 17 }), null);
+  const result = update(refiner, 3, { error: 17 });
+  assert.deepEqual(result.ankleOverrides, {});
+  assert.equal(result.ankleAngleUnavailable.left, 'foot-motion-conflict');
 });
 
 test('rejects a texture match that changes the projected shank length beyond the patch', () => {
   const refiner = start();
   for (let f = 0; f < 3; f++) update(refiner, f);
-  assert.equal(update(refiner, 3, { verticalError: 17 }), null);
+  const result = update(refiner, 3, { verticalError: 17 });
+  assert.deepEqual(result.ankleOverrides, {});
+  assert.equal(result.ankleAngleUnavailable.left, 'foot-motion-conflict');
+});
+
+test('recovers the ankle and toe together after two earlier pose-toe confirmations', () => {
+  const refiner = start();
+  for (let f = 0; f < 3; f++) update(refiner, f);
+  const result = update(refiner, 3, { error: 14, toeError: 16 });
+  const refined = result?.ankleOverrides.left;
+  assert.ok(refined?.toe);
+  assert.ok(Math.abs(refined.x - 113) < 1);
+  assert.ok(Math.abs(refined.y - 113) < 1);
+  assert.ok(Math.abs(refined.toe.x - 134) < 1);
+  assert.ok(Math.abs(refined.toe.y - 125) < 1);
+  assert.deepEqual(result.ankleAngleUnavailable, {});
+});
+
+test('keeps unconfirmed motion from supplying a replacement toe', () => {
+  const refiner = start();
+  update(refiner, 0);
+  update(refiner, 1);
+  assert.equal(update(refiner, 2, { error: 14, toeError: 16 }), null);
+});
+
+test('withholds an angle when paired motion and the projected foot length conflict', () => {
+  const refiner = start();
+  for (let f = 0; f < 4; f++) update(refiner, f);
+  const result = update(refiner, 4, { error: -4, toeError: 28 });
+  assert.deepEqual(result.ankleOverrides, {});
+  assert.equal(result.ankleAngleUnavailable.left, 'foot-motion-conflict');
 });
