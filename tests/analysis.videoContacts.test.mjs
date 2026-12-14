@@ -213,6 +213,44 @@ test('frontal contacts follow support transitions as a person approaches the cam
   assert.ok(detectVideoContacts(frames, FRONTAL).every(event => originalTimes.has(event.timestamp)));
 });
 
+test('local foot settling detects a frontal contact when a prior swing shares the same lead phase', () => {
+  const firstFootPositions = [
+    [[0, 0.684], [250, 0.661], [400, 0.635], [525, 0.674375], [550, 0.674375]],
+    [[0, 0.682], [250, 0.659], [400, 0.634], [500, 0.650], [550, 0.650]]
+  ];
+  const frames = samples(time => {
+    const frame = frontalFrame(time);
+    if (time >= 550) return frame;
+    // An earlier roll and lift are part of the same relative separation phase.
+    // The heel Y at contact is higher than at the start of that phase, but it
+    // still approaches and settles after the swing.
+    FOOT_INDICES.forEach(([ankle, heel], side) => {
+      const positions = firstFootPositions[side];
+      const next = positions.findIndex(([at]) => at > time);
+      const [fromTime, fromY] = positions[next - 1];
+      const [toTime, toY] = positions[next];
+      const y = fromY + (toY - fromY) * (time - fromTime) / (toTime - fromTime);
+      frame.landmarks[heel].y = y;
+      frame.landmarks[ankle].y = y - 0.026;
+    });
+    return frame;
+  }, { end: 3250 });
+  assertContacts(detectVideoContacts(frames, FRONTAL),
+    APPROACH_PLANTS.map(([time, side]) => [side, time]), 50);
+});
+
+test('a visible but vertically inverted torso is not a frontal walking observation', () => {
+  const frames = samples(time => {
+    const frame = frontalFrame(time);
+    for (const index of [LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER]) {
+      frame.landmarks[index].y = 1.06 - frame.landmarks[index].y;
+    }
+    return frame;
+  }, { end: 3250 });
+  assert.equal(isVideoContactObservation(frames[0], 'frontal'), false);
+  assert.deepEqual(detectVideoContacts(frames, FRONTAL), []);
+});
+
 test('a clipped frontal step needs a settled foot before it is counted', () => {
   const earlier = APPROACH_PLANTS.slice(0, -1).map(([time, side]) => [side, time]);
   const last = APPROACH_PLANTS.at(-1)[0];
