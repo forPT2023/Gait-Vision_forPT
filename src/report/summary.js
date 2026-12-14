@@ -73,6 +73,12 @@ export function createReportSummary({
     availableFrames: stats[key].count, totalFrames: total,
     availabilityRatio: total > 0 ? stats[key].count / total : 0
   }]));
+  if (reportPlane === 'sagittal') {
+    for (const [key, side] of [['leftAnkle', 'left'], ['rightAnkle', 'right']]) {
+      const count = analysisData.filter(frame => frame?.[key] == null && frame?.ankleAngleUnavailable?.[side]).length;
+      if (count) qualityMetrics[key].trackingExcludedFrames = count;
+    }
+  }
   const durationMs = coverage?.expectedMs ?? analysisData.reduce((max, row) => {
     const time = row.elapsedMs ?? row.timestamp;
     return Number.isFinite(time) ? Math.max(max, time) : max;

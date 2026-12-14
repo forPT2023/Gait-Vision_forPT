@@ -7,6 +7,7 @@ const SIDES = [
 
 const MAX_FRAME_GAP_MS = 70;
 const MAX_TRACK_AGE_MS = 170;
+const MAX_TOE_CONFIRMATION_AGE_MS = 100;
 const MAX_TRACKS = 5;
 const MAX_CAPTURE_PIXELS = 95_000;
 const MAX_PATCH_ERROR = 18;
@@ -198,21 +199,62 @@ function followPatch(previous, current, point, radius, searchRadius, cache) {
   return { x: point.x + median('x'), y: point.y + median('y') };
 }
 
-function refineAnkle(candidates, foot, oppositeToe) {
+function clusterTrajectories(candidates, referenceToe, sources, radius, { pair = false } = {}) {
+  const agrees = (one, two) => distance(one.ankle, two.ankle) <= radius &&
+    (!pair || distance(one.toe, two.toe) <= radius);
+  const clusters = candidates.map(candidate => ({
+    candidate,
+    support: sources.filter(other => agrees(candidate, other)).length
+  })).sort((a, b) => b.support - a.support ||
+    distance(a.candidate.toe, referenceToe) - distance(b.candidate.toe, referenceToe));
+  const best = clusters[0];
+  if (!best || best.support < 2) return null;
+  return {
+    ...best,
+    ambiguous: clusters.some(other => other !== best && other.support === best.support &&
+      !agrees(best.candidate, other.candidate))
+  };
+}
+
+function recoverFoot(candidates, foot, oppositeToe, supportTolerance, consensusRadius, timestamp) {
+  // A pose toe may move off the shoe at toe-off. In this case track both
+  // endpoints only after both histories previously agreed with that shoe.
+  const confirmed = candidates.filter(candidate => candidate.toeConfirmedAt !== null &&
+    candidate.toeConfirmedAt < timestamp &&
+    timestamp - candidate.toeConfirmedAt <= MAX_TOE_CONFIRMATION_AGE_MS);
+  const disagreeing = confirmed.filter(candidate => distance(candidate.toe, foot.toe) > supportTolerance);
+  const cluster = clusterTrajectories(disagreeing, foot.toe, confirmed, consensusRadius, { pair: true });
+  if (!cluster) return null;
+
+  const { ankle, toe } = cluster.candidate;
+  const shankTolerance = foot.patchRadius + MAX_ROUND_TRIP_ERROR_PX;
+  const shankChange = Math.abs(distance(foot.knee, ankle) - foot.shankLength);
+  const footChange = Math.abs(distance(ankle, toe) - distance(foot.ankle, foot.toe));
+  const toeDisplacement = distance(toe, foot.toe);
+  const sameShoe = oppositeToe && distance(toe, oppositeToe) > toeDisplacement + consensusRadius;
+  if (cluster.ambiguous || !sameShoe || shankChange > shankTolerance || footChange > shankTolerance ||
+      distance(ankle, foot.ankle) > foot.searchRadius || toeDisplacement > foot.searchRadius + shankTolerance) {
+    return { reason: 'foot-motion-conflict' };
+  }
+  return { override: { ...ankle, toe } };
+}
+
+function refineAnkle(candidates, foot, oppositeToe, timestamp) {
   const toeTolerance = Math.max(3, foot.footLength * 0.2);
   const supportTolerance = 1.5 * toeTolerance;
   if (oppositeToe && distance(foot.toe, oppositeToe) <= 2 * supportTolerance) return null;
-  const agreeing = candidates.filter(candidate => distance(candidate.toe, foot.toe) <= supportTolerance &&
-    distance(candidate.ankle, candidate.originAnkle) >= Math.max(3, 0.18 * foot.footLength));
+  const moved = candidates.filter(candidate => distance(candidate.ankle, candidate.originAnkle) >=
+    Math.max(3, 0.18 * foot.footLength));
+  const agreeing = moved.filter(candidate => distance(candidate.toe, foot.toe) <= supportTolerance);
   // A recent landmark becomes an ankle estimate only if independently
   // initialized tracks still follow this shoe and meet at the ankle.
   const consensusRadius = Math.max(2, 0.14 * foot.footLength);
-  const clusters = agreeing.filter(candidate => distance(candidate.toe, foot.toe) <= toeTolerance).map(candidate => ({
-    candidate, support: agreeing.filter(other => distance(candidate.ankle, other.ankle) <= consensusRadius).length
-  })).sort((a, b) => b.support - a.support ||
-    distance(a.candidate.toe, foot.toe) - distance(b.candidate.toe, foot.toe));
-  if (!clusters.length || clusters[0].support < 2) return null;
-  const { ankle } = clusters[0].candidate;
+  const close = agreeing.filter(candidate => distance(candidate.toe, foot.toe) <= toeTolerance);
+  const cluster = clusterTrajectories(close, foot.toe, agreeing, consensusRadius);
+  if (!cluster) return recoverFoot(moved, foot, oppositeToe, supportTolerance, consensusRadius, timestamp);
+  if (cluster.ambiguous) return { reason: 'foot-motion-conflict' };
+
+  const { ankle } = cluster.candidate;
   const correction = distance(ankle, foot.ankle);
   const transverseOffset = Math.abs(
     (foot.ankle.x - foot.knee.x) * (ankle.y - foot.ankle.y) -
@@ -222,14 +264,16 @@ function refineAnkle(candidates, foot, oppositeToe) {
   // the transverse shift and the change in projected length by the patch size.
   const shankTolerance = foot.patchRadius + MAX_ROUND_TRIP_ERROR_PX;
   const lengthChange = Math.abs(distance(foot.knee, ankle) - foot.shankLength);
-  if (transverseOffset > shankTolerance || lengthChange > shankTolerance) return null;
-  return correction >= Math.max(2, consensusRadius) && correction <= foot.shankLength / 3 ? ankle : null;
+  if (transverseOffset > shankTolerance || lengthChange > shankTolerance || correction > foot.shankLength / 3) {
+    return { reason: 'foot-motion-conflict' };
+  }
+  return correction >= Math.max(2, consensusRadius) ? { override: ankle } : null;
 }
 
 /**
  * Follow ankle and toe texture within small image regions. The primary pose
- * continues to establish laterality. Returned points are optional independent
- * ankle positions for the 2D shank–foot angle only.
+ * continues to establish laterality. Overrides and conflicts apply only to
+ * the 2D shank–foot angle.
  */
 export function createFootAngleRefiner({ width, height, cameraNearSide } = {}) {
   const sides = SIDES.filter(side => !cameraNearSide || side.name === cameraNearSide);
@@ -269,26 +313,35 @@ export function createFootAngleRefiner({ width, height, cameraNearSide } = {}) {
       return null;
     }
 
-    const overrides = {};
+    const ankleOverrides = {};
+    const ankleAngleUnavailable = {};
     const matches = new Map();
     for (const { side, foot, active } of observations) {
+      const other = SIDES.find(item => item.name !== side.name);
+      const oppositeToe = readPoint(landmarks?.[other.toe], width, height);
+      const poseFootUsable = foot && reliability?.[side.name] !== false;
+      const toeTolerance = foot ? Math.max(3, foot.footLength * 0.2) : 0;
+      const canConfirmToe = poseFootUsable && (!oppositeToe || distance(foot.toe, oppositeToe) > 3 * toeTolerance);
       const following = previousRegion ? active.flatMap(track => {
         const ankle = followPatch(previousRegion, current, track.ankle, track.patchRadius, track.searchRadius, matches);
         const toe = ankle && followPatch(previousRegion, current, track.toe, track.patchRadius, track.searchRadius, matches);
-        return toe ? [{ ...track, ankle, toe }] : [];
+        if (!toe) return [];
+        const toeConfirmedAt = canConfirmToe && distance(toe, foot.toe) <= toeTolerance
+          ? timestamp : track.toeConfirmedAt;
+        return [{ ...track, ankle, toe, toeConfirmedAt }];
       }) : [];
-      if (foot && reliability?.[side.name] !== false) {
-        const other = SIDES.find(item => item.name !== side.name);
-        const oppositeToe = readPoint(landmarks?.[other.toe], width, height);
-        const ankle = refineAnkle(following, foot, oppositeToe);
-        if (ankle) overrides[side.name] = ankle;
-        following.push({ ...foot, originAnkle: foot.ankle, start: timestamp });
+      if (poseFootUsable) {
+        const result = refineAnkle(following, foot, oppositeToe, timestamp);
+        if (result?.override) ankleOverrides[side.name] = result.override;
+        if (result?.reason) ankleAngleUnavailable[side.name] = result.reason;
+        following.push({ ...foot, originAnkle: foot.ankle, start: timestamp, toeConfirmedAt: null });
       }
       tracks.set(side.name, following.slice(-MAX_TRACKS));
     }
     previousRegion = current;
     timestampOfPrevious = timestamp;
-    return Object.keys(overrides).length ? overrides : null;
+    return Object.keys(ankleOverrides).length || Object.keys(ankleAngleUnavailable).length
+      ? { ankleOverrides, ankleAngleUnavailable } : null;
   }
 
   return { update, reset };

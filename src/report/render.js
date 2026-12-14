@@ -18,6 +18,13 @@ function renderPrimaryMetrics(summary) {
     : renderSagittalPrimaryMetrics(summary);
 }
 
+function renderFootTrackingNote(summary) {
+  const left = summary.qualityMetrics?.leftAnkle?.trackingExcludedFrames || 0;
+  const right = summary.qualityMetrics?.rightAnkle?.trackingExcludedFrames || 0;
+  return left || right
+    ? `<p>足首・足先の追跡が不確かなため、下腿–足部角の集計から左 ${left}・右 ${right} フレームを除外しました。</p>` : '';
+}
+
 function renderDetailRows(summary) {
   return `
     <tr>
@@ -200,6 +207,7 @@ export function buildReportHtml(summary) {
       <p style="font-size:0.72rem;color:#64748b;margin:0 0 0.5rem 0;">
         映像上の姿勢点から推定した参考角度です。膝屈曲角は伸展を 0° とします。体幹–大腿角は肩・股関節・膝の3点、下腿–足部角は膝・足首・足先の3点から求めます。
       </p>
+      ${renderFootTrackingNote(summary)}
       <table class="report-table">
         <thead>
           <tr>

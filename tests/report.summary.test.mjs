@@ -94,3 +94,19 @@ test('missing timing quality never publishes per-frame cadence, symmetry or a st
     assert.deepEqual(summary.gaitCounts, { left: 2, right: 1 });
   }
 });
+
+test('reports each ankle tracking exclusion without counting other missing values as tracking failures', () => {
+  const summary = createReportSummary({
+    ...base, analysisPlane: 'sagittal', captureMode: 'video',
+    analysisData: [
+      { leftAnkle: 110, rightAnkle: 108 },
+      { leftAnkle: null, rightAnkle: 109, ankleAngleUnavailable: { left: 'foot-motion-conflict' } },
+      { leftAnkle: null, rightAnkle: null }
+    ]
+  });
+  assert.equal(summary.qualityMetrics.leftAnkle.availableFrames, 1);
+  assert.equal(summary.qualityMetrics.leftAnkle.trackingExcludedFrames, 1);
+  assert.equal(summary.qualityMetrics.rightAnkle.availableFrames, 2);
+  assert.equal(summary.qualityMetrics.rightAnkle.trackingExcludedFrames, undefined);
+  assert.equal(summary.avgLeftAnkle, 110);
+});

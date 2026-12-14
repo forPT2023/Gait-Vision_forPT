@@ -150,6 +150,7 @@ export function buildAnalysisDataPoint({
   angles,
   rawTrunk = null,
   rawPelvis = null,
+  ankleAngleUnavailable,
   emaValues,
   kneeSymmetry
 }) {
@@ -163,6 +164,7 @@ export function buildAnalysisDataPoint({
     angles,
     rawTrunk,
     rawPelvis,
+    ...(ankleAngleUnavailable?.left || ankleAngleUnavailable?.right ? { ankleAngleUnavailable } : {}),
     speed: null,
     cadence: metric(emaValues.cadence, 0, 200),
     symmetry: metric(kneeSymmetry, 0, 100),
