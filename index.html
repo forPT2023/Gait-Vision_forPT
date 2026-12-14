@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="GaitVISION">
   <title>Gait VISION forPT - 歩行分析システム</title>
 
-  <link rel="stylesheet" href="./src/ui/workflow.css?v=3.10.84">
+  <link rel="stylesheet" href="./src/ui/workflow.css?v=3.10.85">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
 
@@ -19,21 +19,21 @@
   {
     "imports": {
       "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs",
-      "./src/analysis/gaitQuality.js": "./src/analysis/gaitQuality.js?v=3.10.84",
-      "./src/analysis/footAngleRefinement.js": "./src/analysis/footAngleRefinement.js?v=3.10.84",
-      "./src/analysis/videoContacts.js": "./src/analysis/videoContacts.js?v=3.10.84",
-      "./src/analysis/result.js": "./src/analysis/result.js?v=3.10.84",
-      "./src/app/workflow.js": "./src/app/workflow.js?v=3.10.84",
-      "./src/report/quality.js": "./src/report/quality.js?v=3.10.84",
-      "./src/report/render.js": "./src/report/render.js?v=3.10.84",
-      "./src/report/summary.js": "./src/report/summary.js?v=3.10.84",
-      "./src/report/templates/frontal.js": "./src/report/templates/frontal.js?v=3.10.84",
-      "./src/storage/export.js": "./src/storage/export.js?v=3.10.84",
-      "./src/ui/phoneFlow.js": "./src/ui/phoneFlow.js?v=3.10.84",
-      "./src/ui/guideModal.js": "./src/ui/guideModal.js?v=3.10.84",
-      "./src/ui/reportModal.js": "./src/ui/reportModal.js?v=3.10.84",
-      "./src/report/templates/sagittal.js": "./src/report/templates/sagittal.js?v=3.10.84",
-      "./src/ui/workflow.js": "./src/ui/workflow.js?v=3.10.84"
+      "./src/analysis/gaitQuality.js": "./src/analysis/gaitQuality.js?v=3.10.85",
+      "./src/analysis/footAngleRefinement.js": "./src/analysis/footAngleRefinement.js?v=3.10.85",
+      "./src/analysis/videoContacts.js": "./src/analysis/videoContacts.js?v=3.10.85",
+      "./src/analysis/result.js": "./src/analysis/result.js?v=3.10.85",
+      "./src/app/workflow.js": "./src/app/workflow.js?v=3.10.85",
+      "./src/report/quality.js": "./src/report/quality.js?v=3.10.85",
+      "./src/report/render.js": "./src/report/render.js?v=3.10.85",
+      "./src/report/summary.js": "./src/report/summary.js?v=3.10.85",
+      "./src/report/templates/frontal.js": "./src/report/templates/frontal.js?v=3.10.85",
+      "./src/storage/export.js": "./src/storage/export.js?v=3.10.85",
+      "./src/ui/phoneFlow.js": "./src/ui/phoneFlow.js?v=3.10.85",
+      "./src/ui/guideModal.js": "./src/ui/guideModal.js?v=3.10.85",
+      "./src/ui/reportModal.js": "./src/ui/reportModal.js?v=3.10.85",
+      "./src/report/templates/sagittal.js": "./src/report/templates/sagittal.js?v=3.10.85",
+      "./src/ui/workflow.js": "./src/ui/workflow.js?v=3.10.85"
     }
   }
   </script>
@@ -368,8 +368,8 @@
     <div id="orientation-warning"><span id="orientation-message"></span></div>
     <div id="phone-stage-panel">
       <div id="phone-capture-actions" class="phone-stage-grid" hidden>
-        <button id="btn-phone-stage-video" class="primary-action">動画を選ぶ・撮る</button>
         <button id="btn-phone-stage-analyze" hidden>解析する</button>
+        <button id="btn-phone-stage-video" class="primary-action">動画を選ぶ・撮る</button>
         <button id="btn-phone-last-result" hidden>直前の結果に戻る</button>
       </div>
       <div id="phone-analysis-actions" hidden>
@@ -466,7 +466,10 @@
   </div>
 
   <dialog id="capture-setup" class="workflow-dialog" aria-labelledby="capture-setup-title">
-    <h2 id="capture-setup-title" tabindex="-1">撮影・区間設定</h2>
+    <div class="workflow-dialog-header">
+      <h2 id="capture-setup-title" tabindex="-1">撮影・区間設定</h2>
+      <form method="dialog" class="workflow-actions"><button>閉じる</button></form>
+    </div>
     <div class="workflow-grid">
       <label>撮影位置 <select id="capture-camera"><option value="">未記録</option><option>正面</option><option>背面</option><option value="左側">対象者の左側</option><option value="右側">対象者の右側</option></select></label>
     </div>
@@ -506,11 +509,10 @@
       </div>
       <label><input type="checkbox" id="capture-persist" checked> 今回の数値結果を履歴に残す</label>
     </details>
-    <form method="dialog" class="workflow-actions"><button class="workflow-primary">閉じる</button></form>
   </dialog>
 
   <dialog id="result-review" class="workflow-dialog" aria-labelledby="result-review-title">
-    <div class="result-review-header">
+    <div class="workflow-dialog-header">
       <h2 id="result-review-title" tabindex="-1">解析結果</h2>
       <form method="dialog" class="workflow-actions"><button>閉じる</button></form>
     </div>
@@ -657,9 +659,9 @@
     import { createLegTracker } from './src/analysis/legTracking.js';
     import { createFootAngleRefiner } from './src/analysis/footAngleRefinement.js';
     // The HTML and its contact detector must use the same release on existing Safari tabs.
-    import { detectVideoContacts, isVideoContactObservation } from './src/analysis/videoContacts.js?v=3.10.84';
-    import { planInitialContactRecovery, mergeInitialContactRecovery, supportsRecoveredInitialContact } from './src/analysis/contactRecovery.js?v=3.10.84';
-    import { planTerminalContactReview, captureTerminalContactRegion, estimateTerminalContactTime } from './src/analysis/terminalContact.js?v=3.10.84';
+    import { detectVideoContacts, isVideoContactObservation } from './src/analysis/videoContacts.js?v=3.10.85';
+    import { planInitialContactRecovery, mergeInitialContactRecovery, supportsRecoveredInitialContact } from './src/analysis/contactRecovery.js?v=3.10.85';
+    import { planTerminalContactReview, captureTerminalContactRegion, estimateTerminalContactTime } from './src/analysis/terminalContact.js?v=3.10.85';
     import { createVideoAnalysisSampler, VIDEO_ANALYSIS_SAMPLE_RATE } from './src/video/analysisSampler.js';
     import { calcImagePlaneAngles, calcLandmarkQuality, QUALITY_THRESHOLD_HIGH, QUALITY_THRESHOLD_LOW } from './src/analysis/metrics.js';
     import { MAX_OBSERVATION_GAP_MS, segmentIncludesTimestamp } from './src/analysis/gaitQuality.js';
@@ -672,7 +674,7 @@
     import { buildReportHtml } from './src/report/render.js';
     import { addReportPagesToPdf, createPdfShareFile, sharePdfFile, usesIOSPdfSave } from './src/report/pdf.js';
     import { createReportSummary } from './src/report/summary.js';
-    import { APP_VERSION_LABEL, buildSessionId } from './src/config/app.js?v=3.10.84';
+    import { APP_VERSION_LABEL, buildSessionId } from './src/config/app.js?v=3.10.85';
     import { createChartController } from './src/ui/charts.js';
     import { applyPatientValidationUI, applyPlaneModeUI, disableRecordButton, enableAnalysisExportButtons, formatPatientDisplay, getVideoSharePresentation, setRecordButtonForActiveAnalysis, setRecordButtonForActiveRecording, setRecordButtonForCameraMode, setRecordButtonForVideoMode } from './src/ui/controls.js';
     import { applyDeviceModeUi, detectDeviceMode } from './src/ui/deviceMode.js';
@@ -697,7 +699,7 @@
     import { buildExportFrames, createSourceFrameRateSampler, drawVideoInRealTime, normalizeVideoRange, seekDecodedVideoFrame, withVideoDeadline } from './src/video/export.js';
 
     // ── VERSION TAG (for cache-busting verification) ──────────────────────────────
-    console.log('[Gait-Vision] v3.10.84 loaded — streamlined analysis workflow');
+    console.log('[Gait-Vision] v3.10.85 loaded — streamlined analysis workflow');
 
     // SW unregistered → auto-reload once to get clean network-fetched page
     if ('serviceWorker' in navigator) {
@@ -1695,7 +1697,7 @@
         const candidateUrl = URL.createObjectURL(file);
         let adopted = false;
         try {
-          showNotification('動画を確認しています…', 'info');
+          if (deviceMode !== 'phone') showNotification('動画を読み込み中…', 'info');
           configureVideoElementForFile(candidate);
           candidate.setAttribute('aria-hidden', 'true');
           candidate.style.cssText = 'position:fixed;left:-9999px;top:0;width:4px;height:4px;opacity:0;pointer-events:none;';

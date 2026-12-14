@@ -148,7 +148,10 @@ test('history can compare v3.10.84 with matching v3.10.83 measurements', () => {
   const previous = exampleRecord({ appVersion: 'Gait VISION forPT v3.10.83' });
   assert.equal(assessSessionComparison(current, previous).reason, null);
   assert.equal(assessSessionComparison(previous, current).reason, null);
-  assert.equal(assessSessionComparison(current, { ...previous, appVersion: 'Gait VISION forPT v3.10.82' }).reason,
+  const latest = { ...current, appVersion: 'Gait VISION forPT v3.10.85' };
+  assert.equal(assessSessionComparison(latest, previous).reason, null);
+  assert.equal(assessSessionComparison(latest, current).reason, null);
+  assert.equal(assessSessionComparison(latest, { ...previous, appVersion: 'Gait VISION forPT v3.10.82' }).reason,
     'different-version');
 });
 
